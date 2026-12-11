@@ -42,6 +42,8 @@ const dshHome = () => process.env.DSH_HOME || join(homedir(), '.dsh')
 const profilesRoot = () => join(dshHome(), 'profiles')
 const profileDir = (n) => join(profilesRoot(), n)
 const manifestPath = (n) => join(profileDir(n), 'package.json')
+/** 用户备注存 $DSH_HOME 顶层，与 profiles 平级，不碰任何 profile 的托管块。 */
+const notesPath = () => join(dshHome(), 'cross-profile-notes.json')
 
 /* ------------------------------ 读 ------------------------------ */
 
@@ -207,7 +209,40 @@ function listProfiles() {
   ]
   const meta = {}
   for (const [pkg, spec] of pkgSpecs) meta[pkg] = metaOf(pkg, spec, roots)
-  return { profiles, home: profilesRoot(), meta }
+  return { profiles, home: profilesRoot(), meta, notes: readNotes() }
+}
+
+/* ------------------------------ 备注 ------------------------------ */
+
+function readNotes() {
+  try {
+    const raw = JSON.parse(readFileSync(notesPath(), 'utf8'))
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return {}
+    const out = {}
+    for (const [k, v] of Object.entries(raw)) {
+      if (typeof v === 'string' && v !== '') out[k] = v
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+function backupNotesOnce() {
+  const src = notesPath()
+  const bak = src + '.bak'
+  if (existsSync(src) && !existsSync(bak)) writeFileSync(bak, readFileSync(src))
+}
+
+/** text 去首尾空白后为空 → 删 key；否则写 key。写盘按最后写赢。 */
+function setNote(pkg, text) {
+  const notes = readNotes()
+  const clean = typeof text === 'string' ? text.trim() : ''
+  if (clean === '') delete notes[pkg]
+  else notes[pkg] = clean
+  backupNotesOnce()
+  writeFileSync(notesPath(), JSON.stringify(notes, null, 2) + '\n')
+  // ponytail: 单文件写、最后写赢；两个会话并发改 notes 会互相覆盖，量大了再上 per-pkg 锁。
 }
 
 /* ------------------------------ 写 ------------------------------ */
@@ -452,6 +487,45 @@ function makeRoutes() {
           results.push({ profile, ...outcome })
         }
         writeJson(res, 200, { ok: results.every((r) => r.ok), results, state: listProfiles() })
+      },
+    },
+    {
+      kind: 'exact',
+      path: ROUTE_PREFIX + 'note',
+      handler: async (req, res) => {
+        if (!isLoopback(req)) {
+          writeJson(res, 403, { error: '仅允许本机访问' })
+          return
+        }
+        if (req.method !== 'POST') {
+          writeJson(res, 405, { error: '只支持 POST' })
+          return
+        }
+        const body = await readJsonBody(req)
+        if (body === undefined) {
+          writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
+          return
+        }
+        const bad = badName(body.pkg, PKG_RE, '包名')
+        if (bad !== undefined) {
+          writeJson(res, 400, { error: bad })
+          return
+        }
+        if (body.text !== undefined && typeof body.text !== 'string') {
+          writeJson(res, 400, { error: 'text 必须是字符串' })
+          return
+        }
+        const text = body.text === undefined ? '' : body.text
+        if (text.length > 300) {
+          writeJson(res, 400, { error: '备注最多 300 字' })
+          return
+        }
+        try {
+          setNote(body.pkg.trim(), text)
+          writeJson(res, 200, { ok: true, notes: readNotes() })
+        } catch (error) {
+          writeJson(res, 400, { error: String(error && error.message ? error.message : error) })
+        }
       },
     },
   ]

@@ -42,12 +42,17 @@ window.__ModuleLoader__.load({
         'restart': '改动写进目标 profile 的 package.json，重启那个 profile 后生效；它正在运行时退出会覆盖改动。',
         'failed': '失败',
         'noProfiles': '没找到任何 profile 目录。',
-        'noDesc': '无描述',
         'link': '链接',
         'git': 'git',
         'file': '本地',
         'workspace': '工作区',
         'remote': '远程',
+        'note': '备注',
+        'notePlaceholder': '添加备注…',
+        'save': '保存',
+        'cancel': '取消',
+        'noteMax': '最多 300 字',
+        'countBundle': (n) => n + ' 个包',
       },
       en: {
         'label': 'Cross-profile plugins',
@@ -72,12 +77,17 @@ window.__ModuleLoader__.load({
         'restart': 'Changes land in the target profile package.json and apply after that profile restarts; quitting a running one overwrites them.',
         'failed': 'Failed',
         'noProfiles': 'No profile directory found.',
-        'noDesc': 'No description',
         'link': 'link',
         'git': 'git',
         'file': 'file',
         'workspace': 'workspace',
         'remote': 'remote',
+        'note': 'Note',
+        'notePlaceholder': 'Add note…',
+        'save': 'Save',
+        'cancel': 'Cancel',
+        'noteMax': '300 chars max',
+        'countBundle': (n) => n + ' bundles',
       },
     }
 
@@ -103,7 +113,19 @@ window.__ModuleLoader__.load({
 .cxpPkgLine{display:flex;align-items:center;gap:6px}
 .cxpPkgName{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--dsw-alias-label-primary);text-decoration:none}
 .cxpPkgName[href]:hover{text-decoration:underline;color:var(--dsw-alias-brand-primary)}
-.cxpPkgDesc{display:block;max-width:340px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.cxpPkgNote{display:block;max-width:340px;width:100%;text-align:left;padding:0;border:none;background:transparent;font:inherit;font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;cursor:text}
+.cxpPkgNote:hover{color:var(--dsw-alias-label-primary)}
+.cxpNoteEmpty{display:none;padding:0;border:none;background:transparent;font:inherit;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));opacity:.7;margin-top:2px;cursor:text}
+.cxpPkgCell:hover .cxpNoteEmpty{display:block}
+.cxpEditBtn{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:none;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;border-radius:4px;opacity:0;flex:none}
+.cxpPkgCell:hover .cxpEditBtn{opacity:.85}
+.cxpEditBtn:hover{color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-layer-2))}
+.cxpNoteEdit{display:flex;align-items:flex-start;gap:4px;margin-top:2px}
+.cxpNoteText{flex:1;min-width:0;resize:none;font:inherit;font-size:11px;line-height:16px;padding:3px 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);outline:none}
+.cxpNoteText:focus{border-color:var(--dsw-alias-brand-primary)}
+.cxpNoteBtn{height:20px;padding:0 6px;border-radius:5px;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-primary);font-size:10.5px;cursor:pointer;flex:none}
+.cxpNoteBtn:hover{background:var(--dsw-alias-bg-layer-2)}
+.cxpNoteBtn:disabled{opacity:.45;cursor:default}
 .cxpKind{font-size:10px;line-height:1;padding:1px 5px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);flex:none}
 .cxpCol{min-width:96px}
 .cxpColHead{display:flex;flex-direction:column;gap:1px}
@@ -122,10 +144,12 @@ window.__ModuleLoader__.load({
 .cxpFoot{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);margin:0}
 `
 
-    const t = (key) => {
+    const t = (key, arg) => {
       const lang = (typeof navigator !== 'undefined' && navigator.language || '').toLowerCase()
       const pack = lang.startsWith('zh') ? DICT.zh : DICT.en
-      return pack[key] !== undefined ? pack[key] : (DICT.zh[key] !== undefined ? DICT.zh[key] : key)
+      let v = pack[key] !== undefined ? pack[key] : (DICT.zh[key] !== undefined ? DICT.zh[key] : key)
+      if (typeof v === 'function') return arg === undefined ? v() : v(arg)
+      return v
     }
 
     function injectCss() {
@@ -168,6 +192,20 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function EditIcon({ size }) {
+      const edge = size || 14
+      return h(
+        'svg',
+        { width: edge, height: edge, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
+        h('path', {
+          d: 'M11.3 2.1l2.6 2.6L5.2 13.4l-3.1.5.5-3.1 8.7-8.7z',
+          stroke: 'currentColor',
+          strokeWidth: 1.4,
+          strokeLinejoin: 'round',
+        }),
+      )
+    }
+
     /* ------------------------------ 页 ------------------------------ */
 
     function stateOf(profile, pkg) {
@@ -181,7 +219,10 @@ window.__ModuleLoader__.load({
       const [state, setState] = useState({ status: 'loading', data: null, error: '' })
       const [filter, setFilter] = useState('')
       const [busy, setBusy] = useState('')
-      const [note, setNote] = useState('')
+      const [toast, setToast] = useState('')
+      const [editingPkg, setEditingPkg] = useState('')
+      const [draft, setDraft] = useState('')
+      const [savingNote, setSavingNote] = useState(false)
 
       const load = useCallback(() => {
         setState((prev) => ({ ...prev, status: 'loading', error: '' }))
@@ -206,6 +247,11 @@ window.__ModuleLoader__.load({
       const metaMap = useMemo(() => {
         const m = state.data && state.data.meta && typeof state.data.meta === 'object' ? state.data.meta : {}
         return m
+      }, [state.data])
+
+      const notes = useMemo(() => {
+        const n = state.data && state.data.notes && typeof state.data.notes === 'object' ? state.data.notes : {}
+        return n
       }, [state.data])
 
       const kindLabel = (kind) =>
@@ -239,11 +285,42 @@ window.__ModuleLoader__.load({
         return packages.filter((p) => p.pkg.toLowerCase().indexOf(q) >= 0)
       }, [packages, filter])
 
+      const startEdit = (pkg) => {
+        setEditingPkg(pkg)
+        setDraft(notes[pkg] || '')
+      }
+
+      const cancelEdit = () => {
+        setEditingPkg('')
+        setDraft('')
+        setSavingNote(false)
+      }
+
+      const saveNote = (pkg) => {
+        setSavingNote(true)
+        fetch(ROUTE + 'note', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ pkg, text: draft }),
+        })
+          .then((res) => res.json())
+          .then((data) => {
+            if (data && data.error) setToast(String(data.error))
+            else if (data && data.notes) {
+              setState((prev) => ({ ...prev, data: { ...prev.data, notes: data.notes } }))
+              setEditingPkg('')
+              setDraft('')
+            } else setToast(t('failed'))
+          })
+          .catch((error) => setToast(String(error && error.message || error)))
+          .finally(() => setSavingNote(false))
+      }
+
       const toggle = useCallback(
         (profile, pkg, kind) => {
           const key = profile + '|' + pkg
           setBusy(key)
-          setNote('')
+          setToast('')
           if (kind === 'none') {
             fetch(ROUTE + 'fill', {
               method: 'POST',
@@ -259,10 +336,10 @@ window.__ModuleLoader__.load({
                 }
                 if (data && data.ok === false) {
                   const bad = (data.results || []).filter((r) => !r.ok).map((r) => r.profile + ': ' + r.message)
-                  setNote(t('failed') + ' ' + (bad.join(' · ') || ''))
+                  setToast(t('failed') + ' ' + (bad.join(' · ') || ''))
                 }
               })
-              .catch((error) => setNote(String(error && error.message || error)))
+              .catch((error) => setToast(String(error && error.message || error)))
               .finally(() => setBusy(''))
             return
           }
@@ -273,10 +350,10 @@ window.__ModuleLoader__.load({
           })
             .then((res) => res.json())
             .then((data) => {
-              if (data && data.error) setNote(String(data.error))
+              if (data && data.error) setToast(String(data.error))
               load()
             })
-            .catch((error) => setNote(String(error && error.message || error)))
+            .catch((error) => setToast(String(error && error.message || error)))
             .finally(() => setBusy(''))
         },
         [load],
@@ -320,10 +397,11 @@ window.__ModuleLoader__.load({
 
       const rows = shown.map(({ pkg, version }) => {
         const meta = metaMap[pkg] || {}
-        const desc = typeof meta.description === 'string' && meta.description !== '' ? meta.description : null
+        const noteText = typeof notes[pkg] === 'string' ? notes[pkg] : ''
         const kind = meta.versionKind
         const vLabel = versionLabel(kind, version)
         const href = typeof meta.repo === 'string' && meta.repo !== '' ? meta.repo : (typeof meta.homepage === 'string' && meta.homepage !== '' ? meta.homepage : null)
+        const editing = editingPkg === pkg
         const cells = profiles.map((profile) => {
           const cellKind = stateOf(profile, pkg)
           const key = profile.name + '|' + pkg
@@ -339,6 +417,7 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: 'cxpCell ' + cellKind,
                 title: profile.name + ' · ' + hint,
+                'aria-label': profile.name + ' · ' + hint,
                 disabled: working,
                 onClick: () => toggle(profile.name, pkg, cellKind),
               },
@@ -347,6 +426,34 @@ window.__ModuleLoader__.load({
             ),
           )
         })
+        const noteLine = editing
+          ? h(
+              'div',
+              { className: 'cxpNoteEdit' },
+              h('textarea', {
+                className: 'cxpNoteText',
+                rows: 2,
+                maxLength: 300,
+                autoFocus: true,
+                spellCheck: false,
+                value: draft,
+                onChange: (event) => setDraft(event.target.value),
+                onKeyDown: (event) => {
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault()
+                    saveNote(pkg)
+                  } else if (event.key === 'Escape') {
+                    event.preventDefault()
+                    cancelEdit()
+                  }
+                },
+              }),
+              h('button', { className: 'cxpNoteBtn', type: 'button', onClick: () => saveNote(pkg), disabled: savingNote }, t('save')),
+              h('button', { className: 'cxpNoteBtn', type: 'button', onClick: cancelEdit, disabled: savingNote }, t('cancel')),
+            )
+          : noteText !== ''
+            ? h('button', { className: 'cxpPkgNote', type: 'button', title: noteText, onClick: () => startEdit(pkg) }, noteText)
+            : h('button', { className: 'cxpNoteEmpty', type: 'button', onClick: () => startEdit(pkg) }, t('notePlaceholder'))
         return h(
           'tr',
           { key: pkg },
@@ -360,10 +467,19 @@ window.__ModuleLoader__.load({
                 ? h('a', { className: 'cxpPkgName', href, target: '_blank', rel: 'noopener noreferrer', title: href }, pkg)
                 : h('span', { className: 'cxpPkgName' }, pkg),
               vLabel ? h('span', { className: 'cxpKind', title: version || '' }, vLabel) : null,
+              h(
+                'button',
+                {
+                  className: 'cxpEditBtn',
+                  type: 'button',
+                  title: t('note'),
+                  'aria-label': t('note') + ': ' + pkg,
+                  onClick: () => startEdit(pkg),
+                },
+                h(EditIcon, { size: 13 }),
+              ),
             ),
-            desc
-              ? h('span', { className: 'cxpPkgDesc', title: desc }, desc)
-              : null,
+            noteLine,
           ),
           cells,
         )
@@ -411,7 +527,7 @@ window.__ModuleLoader__.load({
                           h(
                             'span',
                             { className: 'cxpColMeta' },
-                            profile.bundles.length + ' bundles',
+                            t('countBundle', profile.bundles.length),
                           ),
                         ),
                       ),
@@ -421,7 +537,7 @@ window.__ModuleLoader__.load({
                 h('tbody', null, rows),
               ),
         ),
-        note ? h('p', { className: 'cxpFoot cxpErr' }, note) : null,
+        toast ? h('p', { className: 'cxpFoot cxpErr' }, toast) : null,
         h('p', { className: 'cxpFoot' }, t('restart')),
       )
     }

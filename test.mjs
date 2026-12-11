@@ -38,7 +38,7 @@ mod.apply({
     webServer: { register: (r) => { routes.set(r.path.split('/').pop(), r); return () => {} } },
   }),
 })
-assert.equal(routes.size, 3, 'three routes registered')
+assert.equal(routes.size, 4, 'four routes registered')
 console.log('✓ 路由注册:', [...routes.keys()].join(', '))
 
 /** 把 handler 当 HTTP 跑一遍，返回 { status, body }。 */
@@ -77,7 +77,8 @@ const byName = Object.fromEntries(st.body.profiles.map((p) => [p.name, p]))
 assert.equal(byName.alpha.bundles.includes('dsh-ops'), true)
 assert.equal(byName.gamma.deps['dsh-ops'], undefined)
 assert.equal(byName.beta.installed['@deepseek-ai/dsh-base'], true, '官方包判为可用，不因不在 node_modules 就报缺失')
-console.log('✓ state: 3 个 profile，官方包不误报缺失')
+assert.deepEqual(st.body.notes, {}, '初始无备注')
+console.log('✓ state: 3 个 profile，官方包不误报缺失，notes 初始为空')
 
 // ---- mount off（alpha 卸载 dsh-ops，不删包）----
 const off = await call('mount', { method: 'POST', body: { profile: 'alpha', pkg: 'dsh-ops', mounted: false } })
@@ -121,6 +122,28 @@ assert.equal(fill.status, 200)
 assert.equal(fill.body.ok, false)
 assert.match(fill.body.results[0].message, /不存在/)
 console.log('✓ fill: 目标不存在时 ok=false 并说明原因')
+
+// ---- note 备注 ----
+const setNote = await call('note', { method: 'POST', body: { pkg: 'dsh-ops', text: '  我的备注  ' } })
+assert.equal(setNote.status, 200)
+assert.equal(setNote.body.notes['dsh-ops'], '我的备注', '去首尾空白')
+const clearNote = await call('note', { method: 'POST', body: { pkg: 'dsh-ops', text: '   ' } })
+assert.equal(clearNote.status, 200)
+assert.equal(clearNote.body.notes['dsh-ops'], undefined, '空白即清除')
+console.log('✓ note: 写入去空白、空白清除')
+
+// ---- note 护栏 ----
+const noteBadPkg = await call('note', { method: 'POST', body: { pkg: 'a/../../evil', text: 'x' } })
+assert.equal(noteBadPkg.status, 400)
+const noteBadText = await call('note', { method: 'POST', body: { pkg: 'dsh-ops', text: 42 } })
+assert.equal(noteBadText.status, 400, 'text 非字符串被拒')
+const noteTooLong = await call('note', { method: 'POST', body: { pkg: 'dsh-ops', text: 'x'.repeat(301) } })
+assert.equal(noteTooLong.status, 400, '超 300 字被拒')
+const noteRemote = await call('note', { remote: '10.0.0.5', method: 'POST', body: { pkg: 'dsh-ops', text: 'x' } })
+assert.equal(noteRemote.status, 403, '非回环来源被拒')
+const noteWrongMethod = await call('note', { method: 'GET' })
+assert.equal(noteWrongMethod.status, 405)
+console.log('✓ note 护栏: 非法包名/非字符串/超长/非本机/方法 全拒')
 
 rmSync(home, { recursive: true, force: true })
 console.log('\n全部通过')
