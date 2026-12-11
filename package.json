@@ -1,0 +1,33 @@
+{
+  "name": "@local/dsh-cross-profile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cross-profile plugin matrix for DeepSeek Harness: see every profile's installed and mounted plugins in one grid and mount, unmount, or fill them in place.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  }
+}

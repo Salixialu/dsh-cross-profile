@@ -1,0 +1,3 @@
+- insert:
+    - id: cross-profile
+      name: '@local/dsh-cross-profile'
