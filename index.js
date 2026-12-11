@@ -12,6 +12,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
 
 export const name = 'cross-profile'
@@ -29,6 +30,11 @@ const PROTECTED = new Set([
 ])
 const PROFILE_SKIP = new Set(['node_modules'])
 const MAX_BODY = 256 * 1024
+/** 官方 bundle 随 DSH 发行，住在 npm 全局安装目录而不是 profile node_modules。 */
+const OFFICIAL_NODE_MODULES = join(
+  process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'),
+  'npm', 'node_modules', '@deepseek-ai', 'dsh', 'node_modules', '@deepseek-ai',
+)
 
 /* ------------------------------ 路径 ------------------------------ */
 
@@ -56,6 +62,86 @@ function depsOf(m) {
   const deps = m?.dependencies
   if (deps === undefined || deps === null || typeof deps !== 'object') return {}
   return Object.fromEntries(Object.entries(deps).map(([k, v]) => [k, String(v)]))
+}
+
+/* ------------------------------ 元数据 ------------------------------ */
+
+const require = createRequire(import.meta.url)
+
+/** `git+https://…git` / `git://…` / `git@…:x/y.git` → `https://github.com/x/y`，其余原样。 */
+function normalizeRepo(value) {
+  if (typeof value === 'object' && value !== null) value = value.url
+  if (typeof value !== 'string') return undefined
+  let s = value.trim()
+  if (s === '') return undefined
+  // scp 式 git@host:owner/repo.git
+  s = s.replace(/^git@([^:]+):/, 'https://$1/')
+  s = s.replace(/^git\+/, '')
+  s = s.replace(/^git:\/\//, 'https://')
+  s = s.replace(/\.git$/, '')
+  try {
+    const u = new URL(s)
+    if (u.protocol === 'http:' || u.protocol === 'https:') return u.href.replace(/#.*$/, '')
+  } catch {
+    /* 不是 URL，不当作 repo */
+  }
+  return undefined
+}
+
+/** 版本规范化：非 semver 前缀 → 可读标签；semver range 原样。 */
+function normalizeVersion(v) {
+  if (typeof v !== 'string' || v === '') return { version: v || '', versionKind: 'semver' }
+  if (v.startsWith('link:')) return { version: v, versionKind: 'link' }
+  if (v.startsWith('github:')) return { version: v, versionKind: 'git' }
+  if (v.startsWith('file:')) return { version: v, versionKind: 'file' }
+  if (v.startsWith('workspace:')) return { version: v, versionKind: 'workspace' }
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(v)) return { version: v, versionKind: 'remote' }
+  return { version: v, versionKind: 'semver' }
+}
+
+/**
+ * 用 require.resolve + 显式 paths 覆盖三类包：官方 bundle（安装目录）、第三方包
+ * （profile node_modules 及 hoist 到 profiles/node_modules 的位置）、
+ * link:/github:/file: 引用（符号链接解析到真实目录）。只读。
+ */
+function readMeta(pkg, paths, spec) {
+  try {
+    const file = require.resolve(pkg + '/package.json', { paths })
+    return JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    // link:/file: 引用的包可能用 exports 遮住 package.json，直接读本地目录。
+    if (typeof spec === 'string' && (spec.startsWith('link:') || spec.startsWith('file:'))) {
+      const target = spec.slice(spec.startsWith('file:') ? 5 : 5)
+      try {
+        return JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'))
+      } catch {
+        return null
+      }
+    }
+    return null
+  }
+}
+
+function metaOf(pkg, spec, paths) {
+  const pj = readMeta(pkg, paths, spec)
+  const author = typeof pj?.author === 'string'
+    ? pj.author
+    : typeof pj?.author === 'object' && pj.author !== null && typeof pj.author.name === 'string'
+      ? pj.author.name
+      : null
+  const repo = normalizeRepo(pj?.repository) ?? normalizeRepo(pj?.homepage)
+  const nv = normalizeVersion(spec) // dep 规范串决定 link/github/file/workspace 标签
+  const real = typeof pj?.version === 'string' ? pj.version : ''
+  const version = nv.versionKind === 'semver' ? (real || spec) : spec
+  return {
+    description: typeof pj?.description === 'string' ? pj.description : null,
+    author,
+    homepage: typeof pj?.homepage === 'string' ? pj.homepage : null,
+    repo: repo ?? null,
+    version,
+    versionKind: nv.versionKind,
+    real,
+  }
 }
 
 /**
@@ -103,7 +189,25 @@ function listProfiles() {
     .map((e) => e.name)
     .sort((a, b) => a.localeCompare(b))
   const profiles = names.map(snapshot).filter((p) => p !== null)
-  return { profiles, home: profilesRoot() }
+  // 跨 profile 去重后每个包只查一次 meta（同名包描述/作者基本一致）。
+  const pkgSpecs = new Map()
+  for (const p of profiles) {
+    for (const [pkg, spec] of Object.entries(p.deps)) {
+      if (!pkgSpecs.has(pkg)) pkgSpecs.set(pkg, spec)
+    }
+    for (const pkg of p.bundles) {
+      if (!pkgSpecs.has(pkg)) pkgSpecs.set(pkg, p.deps[pkg] ?? '')
+    }
+  }
+  // 解析根：所有 profile 的 node_modules + hoist 顶层 + 官方安装目录。
+  const roots = [
+    profilesRoot() + '/node_modules',
+    OFFICIAL_NODE_MODULES,
+    ...names.map((n) => profileDir(n) + '/node_modules'),
+  ]
+  const meta = {}
+  for (const [pkg, spec] of pkgSpecs) meta[pkg] = metaOf(pkg, spec, roots)
+  return { profiles, home: profilesRoot(), meta }
 }
 
 /* ------------------------------ 写 ------------------------------ */

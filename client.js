@@ -42,6 +42,12 @@ window.__ModuleLoader__.load({
         'restart': '改动写进目标 profile 的 package.json，重启那个 profile 后生效；它正在运行时退出会覆盖改动。',
         'failed': '失败',
         'noProfiles': '没找到任何 profile 目录。',
+        'noDesc': '无描述',
+        'link': '链接',
+        'git': 'git',
+        'file': '本地',
+        'workspace': '工作区',
+        'remote': '远程',
       },
       en: {
         'label': 'Cross-profile plugins',
@@ -66,6 +72,12 @@ window.__ModuleLoader__.load({
         'restart': 'Changes land in the target profile package.json and apply after that profile restarts; quitting a running one overwrites them.',
         'failed': 'Failed',
         'noProfiles': 'No profile directory found.',
+        'noDesc': 'No description',
+        'link': 'link',
+        'git': 'git',
+        'file': 'file',
+        'workspace': 'workspace',
+        'remote': 'remote',
       },
     }
 
@@ -87,8 +99,12 @@ window.__ModuleLoader__.load({
 .cxpTable thead th{position:sticky;top:0;z-index:1;background:var(--dsw-alias-bg-layer-2);font-weight:600;font-size:11px;color:var(--dsw-alias-label-secondary)}
 .cxpTable tbody tr:last-child td{border-bottom:none}
 .cxpTable tbody tr:hover td{background:var(--dsw-alias-bg-layer-2)}
-.cxpPkg{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--dsw-alias-label-primary)}
-.cxpVer{font-size:11px;color:var(--dsw-alias-label-secondary);margin-left:6px}
+.cxpPkgCell{max-width:340px;min-width:180px}
+.cxpPkgLine{display:flex;align-items:center;gap:6px}
+.cxpPkgName{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--dsw-alias-label-primary);text-decoration:none}
+.cxpPkgName[href]:hover{text-decoration:underline;color:var(--dsw-alias-brand-primary)}
+.cxpPkgDesc{display:block;max-width:340px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.cxpKind{font-size:10px;line-height:1;padding:1px 5px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);flex:none}
 .cxpCol{min-width:96px}
 .cxpColHead{display:flex;flex-direction:column;gap:1px}
 .cxpColName{font-weight:600}
@@ -186,6 +202,21 @@ window.__ModuleLoader__.load({
         const list = state.data && Array.isArray(state.data.profiles) ? state.data.profiles : []
         return list
       }, [state.data])
+
+      const metaMap = useMemo(() => {
+        const m = state.data && state.data.meta && typeof state.data.meta === 'object' ? state.data.meta : {}
+        return m
+      }, [state.data])
+
+      const kindLabel = (kind) =>
+        kind === 'link' ? t('link') :
+        kind === 'git' ? t('git') :
+        kind === 'file' ? t('file') :
+        kind === 'workspace' ? t('workspace') :
+        kind === 'remote' ? t('remote') : ''
+
+      const versionLabel = (kind, version) =>
+        kind === 'semver' || !kind ? (version || '') : kindLabel(kind) + (version ? ' ' + version : '')
 
       const packages = useMemo(() => {
         const map = new Map()
@@ -288,12 +319,17 @@ window.__ModuleLoader__.load({
       }
 
       const rows = shown.map(({ pkg, version }) => {
+        const meta = metaMap[pkg] || {}
+        const desc = typeof meta.description === 'string' && meta.description !== '' ? meta.description : null
+        const kind = meta.versionKind
+        const vLabel = versionLabel(kind, version)
+        const href = typeof meta.repo === 'string' && meta.repo !== '' ? meta.repo : (typeof meta.homepage === 'string' && meta.homepage !== '' ? meta.homepage : null)
         const cells = profiles.map((profile) => {
-          const kind = stateOf(profile, pkg)
+          const cellKind = stateOf(profile, pkg)
           const key = profile.name + '|' + pkg
           const working = busy === key
-          const hint = kind === 'on' ? t('hintOn') : kind === 'off' ? t('hintOff') : t('hintNone')
-          const label = working ? t('busy') : kind === 'on' ? t('on') : kind === 'off' ? t('off') : t('none')
+          const hint = cellKind === 'on' ? t('hintOn') : cellKind === 'off' ? t('hintOff') : t('hintNone')
+          const label = working ? t('busy') : cellKind === 'on' ? t('on') : cellKind === 'off' ? t('off') : t('none')
           return h(
             'td',
             { key: profile.name, className: 'cxpCol' },
@@ -301,10 +337,10 @@ window.__ModuleLoader__.load({
               'button',
               {
                 type: 'button',
-                className: 'cxpCell ' + kind,
+                className: 'cxpCell ' + cellKind,
                 title: profile.name + ' · ' + hint,
                 disabled: working,
-                onClick: () => toggle(profile.name, pkg, kind),
+                onClick: () => toggle(profile.name, pkg, cellKind),
               },
               h('span', { className: 'cxpDot' }),
               label,
@@ -316,9 +352,18 @@ window.__ModuleLoader__.load({
           { key: pkg },
           h(
             'td',
-            null,
-            h('span', { className: 'cxpPkg' }, pkg),
-            version ? h('span', { className: 'cxpVer' }, version) : null,
+            { className: 'cxpPkgCell' },
+            h(
+              'div',
+              { className: 'cxpPkgLine' },
+              href
+                ? h('a', { className: 'cxpPkgName', href, target: '_blank', rel: 'noopener noreferrer', title: href }, pkg)
+                : h('span', { className: 'cxpPkgName' }, pkg),
+              vLabel ? h('span', { className: 'cxpKind', title: version || '' }, vLabel) : null,
+            ),
+            desc
+              ? h('span', { className: 'cxpPkgDesc', title: desc }, desc)
+              : null,
           ),
           cells,
         )
