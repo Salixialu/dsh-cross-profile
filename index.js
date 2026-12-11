@@ -42,8 +42,10 @@ const dshHome = () => process.env.DSH_HOME || join(homedir(), '.dsh')
 const profilesRoot = () => join(dshHome(), 'profiles')
 const profileDir = (n) => join(profilesRoot(), n)
 const manifestPath = (n) => join(profileDir(n), 'package.json')
-/** 用户备注存 $DSH_HOME 顶层，与 profiles 平级，不碰任何 profile 的托管块。 */
-const notesPath = () => join(dshHome(), 'cross-profile-notes.json')
+/** 用户配置（备注 / 屏蔽 / 分组）存 $DSH_HOME 顶层，与 profiles 平级，不碰任何 profile 的托管块。 */
+const configPath = () => join(dshHome(), 'cross-profile.json')
+/** 旧版只有备注的扁平文件，读到即迁移。 */
+const legacyNotesPath = () => join(dshHome(), 'cross-profile-notes.json')
 
 /* ------------------------------ 读 ------------------------------ */
 
@@ -209,40 +211,93 @@ function listProfiles() {
   ]
   const meta = {}
   for (const [pkg, spec] of pkgSpecs) meta[pkg] = metaOf(pkg, spec, roots)
-  return { profiles, home: profilesRoot(), meta, notes: readNotes() }
+  const cfg = readConfig()
+  return { profiles, home: profilesRoot(), meta, notes: cfg.notes, hidden: cfg.hidden, groups: cfg.groups }
 }
 
 /* ------------------------------ 备注 ------------------------------ */
 
-function readNotes() {
-  try {
-    const raw = JSON.parse(readFileSync(notesPath(), 'utf8'))
-    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return {}
-    const out = {}
-    for (const [k, v] of Object.entries(raw)) {
-      if (typeof v === 'string' && v !== '') out[k] = v
-    }
-    return out
-  } catch {
-    return {}
-  }
+function defaultConfig() {
+  return { notes: {}, hidden: [], groups: [] }
 }
 
-function backupNotesOnce() {
-  const src = notesPath()
+/** 只保留合法字段；损坏/缺失一律回默认值。 */
+function sanitizeConfig(raw) {
+  const cfg = defaultConfig()
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return cfg
+  if (raw.notes && typeof raw.notes === 'object' && !Array.isArray(raw.notes)) {
+    for (const [k, v] of Object.entries(raw.notes)) {
+      if (typeof v === 'string' && v !== '') cfg.notes[k] = v
+    }
+  }
+  if (Array.isArray(raw.hidden)) {
+    cfg.hidden = raw.hidden.filter((p) => typeof p === 'string' && p !== '')
+  }
+  if (Array.isArray(raw.groups)) {
+    cfg.groups = raw.groups
+      .filter((g) => g && typeof g === 'object' && !Array.isArray(g))
+      .map((g) => ({
+        name: typeof g.name === 'string' ? g.name.trim() : '',
+        packages: Array.isArray(g.packages) ? g.packages.filter((p) => typeof p === 'string') : [],
+      }))
+      .filter((g) => g.name !== '')
+  }
+  return cfg
+}
+
+function readConfig() {
+  const path = configPath()
+  if (existsSync(path)) {
+    try {
+      return sanitizeConfig(JSON.parse(readFileSync(path, 'utf8')))
+    } catch {
+      return defaultConfig()
+    }
+  }
+  // 迁移旧扁平备注文件。
+  const legacy = legacyNotesPath()
+  if (existsSync(legacy)) {
+    try {
+      const raw = JSON.parse(readFileSync(legacy, 'utf8'))
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        const notes = {}
+        for (const [k, v] of Object.entries(raw)) {
+          if (typeof v === 'string' && v !== '') notes[k] = v
+        }
+        const cfg = { notes, hidden: [], groups: [] }
+        writeFileSync(path, JSON.stringify(cfg, null, 2) + '\n')
+        return cfg
+      }
+    } catch {
+      /* 旧文件坏就忽略 */
+    }
+  }
+  return defaultConfig()
+}
+
+function backupConfigOnce() {
+  const src = configPath()
   const bak = src + '.bak'
   if (existsSync(src) && !existsSync(bak)) writeFileSync(bak, readFileSync(src))
 }
 
+function writeConfig(cfg) {
+  backupConfigOnce()
+  writeFileSync(configPath(), JSON.stringify(cfg, null, 2) + '\n')
+  // ponytail: 单文件写、最后写赢；两个会话并发改会互相覆盖，量大了再上 per-pkg 锁。
+}
+
+function readNotes() {
+  return readConfig().notes
+}
+
 /** text 去首尾空白后为空 → 删 key；否则写 key。写盘按最后写赢。 */
 function setNote(pkg, text) {
-  const notes = readNotes()
+  const cfg = readConfig()
   const clean = typeof text === 'string' ? text.trim() : ''
-  if (clean === '') delete notes[pkg]
-  else notes[pkg] = clean
-  backupNotesOnce()
-  writeFileSync(notesPath(), JSON.stringify(notes, null, 2) + '\n')
-  // ponytail: 单文件写、最后写赢；两个会话并发改 notes 会互相覆盖，量大了再上 per-pkg 锁。
+  if (clean === '') delete cfg.notes[pkg]
+  else cfg.notes[pkg] = clean
+  writeConfig(cfg)
 }
 
 /* ------------------------------ 写 ------------------------------ */
@@ -523,6 +578,109 @@ function makeRoutes() {
         try {
           setNote(body.pkg.trim(), text)
           writeJson(res, 200, { ok: true, notes: readNotes() })
+        } catch (error) {
+          writeJson(res, 400, { error: String(error && error.message ? error.message : error) })
+        }
+      },
+    },
+    {
+      kind: 'exact',
+      path: ROUTE_PREFIX + 'hide',
+      handler: async (req, res) => {
+        if (!isLoopback(req)) {
+          writeJson(res, 403, { error: '仅允许本机访问' })
+          return
+        }
+        if (req.method !== 'POST') {
+          writeJson(res, 405, { error: '只支持 POST' })
+          return
+        }
+        const body = await readJsonBody(req)
+        if (body === undefined) {
+          writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
+          return
+        }
+        const bad = badName(body.pkg, PKG_RE, '包名')
+        if (bad !== undefined) {
+          writeJson(res, 400, { error: bad })
+          return
+        }
+        if (typeof body.hidden !== 'boolean') {
+          writeJson(res, 400, { error: 'hidden 必须是布尔值' })
+          return
+        }
+        try {
+          const cfg = readConfig()
+          const pkg = body.pkg.trim()
+          const set = new Set(cfg.hidden)
+          if (body.hidden) set.add(pkg)
+          else set.delete(pkg)
+          cfg.hidden = [...set]
+          writeConfig(cfg)
+          writeJson(res, 200, { ok: true, hidden: cfg.hidden })
+        } catch (error) {
+          writeJson(res, 400, { error: String(error && error.message ? error.message : error) })
+        }
+      },
+    },
+    {
+      kind: 'exact',
+      path: ROUTE_PREFIX + 'groups',
+      handler: async (req, res) => {
+        if (!isLoopback(req)) {
+          writeJson(res, 403, { error: '仅允许本机访问' })
+          return
+        }
+        if (req.method !== 'POST') {
+          writeJson(res, 405, { error: '只支持 POST' })
+          return
+        }
+        const body = await readJsonBody(req)
+        if (body === undefined) {
+          writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
+          return
+        }
+        if (!Array.isArray(body.groups)) {
+          writeJson(res, 400, { error: 'groups 必须是数组' })
+          return
+        }
+        const groups = []
+        const seen = new Set()
+        for (const g of body.groups) {
+          if (g === null || typeof g !== 'object' || Array.isArray(g)) {
+            writeJson(res, 400, { error: '分组必须是对象' })
+            return
+          }
+          const name = typeof g.name === 'string' ? g.name.trim() : ''
+          if (name === '' || name.length > 40) {
+            writeJson(res, 400, { error: '分组名须为 1-40 字' })
+            return
+          }
+          if (seen.has(name)) {
+            writeJson(res, 400, { error: '分组名重复: ' + name })
+            return
+          }
+          seen.add(name)
+          if (!Array.isArray(g.packages)) {
+            writeJson(res, 400, { error: '分组 packages 必须是数组' })
+            return
+          }
+          const packages = []
+          for (const p of g.packages) {
+            const bad = badName(p, PKG_RE, '包名')
+            if (bad !== undefined) {
+              writeJson(res, 400, { error: bad })
+              return
+            }
+            packages.push(String(p).trim())
+          }
+          groups.push({ name, packages })
+        }
+        try {
+          const cfg = readConfig()
+          cfg.groups = groups
+          writeConfig(cfg)
+          writeJson(res, 200, { ok: true, groups: cfg.groups })
         } catch (error) {
           writeJson(res, 400, { error: String(error && error.message ? error.message : error) })
         }

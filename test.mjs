@@ -38,7 +38,7 @@ mod.apply({
     webServer: { register: (r) => { routes.set(r.path.split('/').pop(), r); return () => {} } },
   }),
 })
-assert.equal(routes.size, 4, 'four routes registered')
+assert.equal(routes.size, 6, 'six routes registered')
 console.log('✓ 路由注册:', [...routes.keys()].join(', '))
 
 /** 把 handler 当 HTTP 跑一遍，返回 { status, body }。 */
@@ -78,7 +78,9 @@ assert.equal(byName.alpha.bundles.includes('dsh-ops'), true)
 assert.equal(byName.gamma.deps['dsh-ops'], undefined)
 assert.equal(byName.beta.installed['@deepseek-ai/dsh-base'], true, '官方包判为可用，不因不在 node_modules 就报缺失')
 assert.deepEqual(st.body.notes, {}, '初始无备注')
-console.log('✓ state: 3 个 profile，官方包不误报缺失，notes 初始为空')
+assert.deepEqual(st.body.hidden, [], '初始无屏蔽')
+assert.deepEqual(st.body.groups, [], '初始无分组')
+console.log('✓ state: 3 个 profile，官方包不误报缺失，notes/hidden/groups 初始为空')
 
 // ---- mount off（alpha 卸载 dsh-ops，不删包）----
 const off = await call('mount', { method: 'POST', body: { profile: 'alpha', pkg: 'dsh-ops', mounted: false } })
@@ -144,6 +146,75 @@ assert.equal(noteRemote.status, 403, '非回环来源被拒')
 const noteWrongMethod = await call('note', { method: 'GET' })
 assert.equal(noteWrongMethod.status, 405)
 console.log('✓ note 护栏: 非法包名/非字符串/超长/非本机/方法 全拒')
+
+// ---- hide 屏蔽 ----
+const hideOn = await call('hide', { method: 'POST', body: { pkg: 'dsh-ops', hidden: true } })
+assert.equal(hideOn.status, 200)
+assert.deepEqual(hideOn.body.hidden, ['dsh-ops'], '屏蔽后 hidden 含该包')
+const hideAgain = await call('hide', { method: 'POST', body: { pkg: 'dsh-ops', hidden: true } })
+assert.deepEqual(hideAgain.body.hidden, ['dsh-ops'], '重复屏蔽不重复')
+const hideOff = await call('hide', { method: 'POST', body: { pkg: 'dsh-ops', hidden: false } })
+assert.deepEqual(hideOff.body.hidden, [], '取消屏蔽后清空')
+const hideBadPkg = await call('hide', { method: 'POST', body: { pkg: 'a/../../evil', hidden: true } })
+assert.equal(hideBadPkg.status, 400)
+const hideBadFlag = await call('hide', { method: 'POST', body: { pkg: 'dsh-ops', hidden: 'yes' } })
+assert.equal(hideBadFlag.status, 400, 'hidden 非布尔被拒')
+const hideRemote = await call('hide', { remote: '10.0.0.5', method: 'POST', body: { pkg: 'dsh-ops', hidden: true } })
+assert.equal(hideRemote.status, 403, '非回环来源被拒')
+const hideWrongMethod = await call('hide', { method: 'GET' })
+assert.equal(hideWrongMethod.status, 405)
+console.log('✓ hide 护栏: 增删/幂等/非法包名/非布尔/非本机/方法 全验')
+
+// ---- groups 分组 ----
+const groupsOk = await call('groups', { method: 'POST', body: { groups: [{ name: ' 常用 ', packages: ['dsh-ops', '@deepseek-ai/dsh-base'] }, { name: '实验', packages: [] }] } })
+assert.equal(groupsOk.status, 200, JSON.stringify(groupsOk.body))
+assert.equal(groupsOk.body.groups.length, 2)
+assert.equal(groupsOk.body.groups[0].name, '常用', '组名去首尾空白')
+const groupsEmptyName = await call('groups', { method: 'POST', body: { groups: [{ name: '  ', packages: [] }] } })
+assert.equal(groupsEmptyName.status, 400, '空组名被拒')
+const groupsLongName = await call('groups', { method: 'POST', body: { groups: [{ name: 'x'.repeat(41), packages: [] }] } })
+assert.equal(groupsLongName.status, 400, '超 40 字组名被拒')
+const groupsDup = await call('groups', { method: 'POST', body: { groups: [{ name: 'a', packages: [] }, { name: 'a', packages: [] }] } })
+assert.equal(groupsDup.status, 400, '重名被拒')
+const groupsBadPkg = await call('groups', { method: 'POST', body: { groups: [{ name: 'a', packages: ['a/../../evil'] }] } })
+assert.equal(groupsBadPkg.status, 400, '组内含非法包名被拒')
+const groupsNotArray = await call('groups', { method: 'POST', body: { groups: 'nope' } })
+assert.equal(groupsNotArray.status, 400, 'groups 非数组被拒')
+const groupsRemote = await call('groups', { remote: '10.0.0.5', method: 'POST', body: { groups: [] } })
+assert.equal(groupsRemote.status, 403, '非回环来源被拒')
+const groupsWrongMethod = await call('groups', { method: 'GET' })
+assert.equal(groupsWrongMethod.status, 405)
+console.log('✓ groups 护栏: 合法写/空名/超长/重名/非法包名/非数组/非本机/方法 全验')
+
+// ---- 迁移旧 notes 文件 ----
+const legacyHome = mkdtempSync(join(tmpdir(), 'cxp-migrate-'))
+process.env.DSH_HOME = legacyHome
+mkdirSync(join(legacyHome, 'profiles'), { recursive: true })
+writeFileSync(join(legacyHome, 'cross-profile-notes.json'), JSON.stringify({ 'dsh-ops': '旧备注' }))
+const migrateMod = await import('./index.js?migrate=' + Date.now())
+const migrateRoutes = new Map()
+migrateMod.apply({
+  inject: (_deps, cb) => cb({
+    effect: (fn) => { fn() },
+    webServer: { register: (r) => { migrateRoutes.set(r.path.split('/').pop(), r); return () => {} } },
+  }),
+})
+const migrateState = await (() => {
+  const req = { method: 'GET', headers: { host: '127.0.0.1:54949' }, socket: { remoteAddress: '127.0.0.1' }, on: null }
+  let res
+  const done = new Promise((resolve) => {
+    res = {
+      writeHead(s) { this.status = s },
+      end(text) { this.body = JSON.parse(text); resolve() },
+    }
+  })
+  req.on = () => {}
+  return migrateRoutes.get('state').handler(req, res).then(() => done).then(() => res)
+})()
+assert.deepEqual(migrateState.body.notes, { 'dsh-ops': '旧备注' }, '旧 notes 迁移到新 config')
+assert.ok(existsSync(join(legacyHome, 'cross-profile.json')), '迁移后新 config 文件生成')
+rmSync(legacyHome, { recursive: true, force: true })
+console.log('✓ 迁移: 旧 cross-profile-notes.json → cross-profile.json')
 
 rmSync(home, { recursive: true, force: true })
 console.log('\n全部通过')
