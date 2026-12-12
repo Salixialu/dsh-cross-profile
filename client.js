@@ -72,6 +72,14 @@ window.__ModuleLoader__.load({
         'groupPlaceholder': '输入分组名…',
         'detail': '查看详情',
         'repo': '在 GitHub 查看',
+        'close': '关闭',
+        'noIntro': '插件市场没有收录这个包，本机也没有可读的简介。',
+        'capabilities': '能力',
+        'installCmd': '安装命令',
+        'holders': '装在哪',
+        'openInMarket': '在插件市场打开',
+        'openRepo': 'GitHub 仓库',
+        'openPage': '详情页',
         'autoGroup': '智能分组',
         'checkVersions': '检查更新',
         'noUpgradable': '没有可检查的第三方包',
@@ -145,6 +153,14 @@ window.__ModuleLoader__.load({
         'groupPlaceholder': 'Group name…',
         'detail': 'Open details',
         'repo': 'View on GitHub',
+        'close': 'Close',
+        'noIntro': 'The market does not list this package, and there is no readable intro on this machine.',
+        'capabilities': 'Capabilities',
+        'installCmd': 'Install command',
+        'holders': 'Installed in',
+        'openInMarket': 'Open in market',
+        'openRepo': 'GitHub repo',
+        'openPage': 'Detail page',
         'autoGroup': 'Auto-group',
         'checkVersions': 'Check updates',
         'noUpgradable': 'No third-party packages to check',
@@ -191,9 +207,30 @@ window.__ModuleLoader__.load({
 .cxpPkgCell{max-width:340px;min-width:180px}
 .cxpPkgLine{display:flex;align-items:center;gap:6px}
 .cxpPkgName{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--dsw-alias-label-primary);text-decoration:none}
+.cxpPkgBtn{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.cxpPkgBtn:hover,.cxpPkgBtn:focus-visible{text-decoration:underline;color:var(--dsw-alias-brand-primary)}
 .cxpPkgName[href]:hover{text-decoration:underline;color:var(--dsw-alias-brand-primary)}
 .cxpRepoLink{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));flex:none;border-radius:4px}
 .cxpRepoLink:hover{color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-layer-2))}
+.cxpOverlay{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.45)}
+.cxpDialog{width:min(560px,100%);max-height:86vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:20px;border-radius:12px;background:var(--dsw-alias-bg-layer-1,#1f1f1f);border:1px solid var(--dsw-alias-border-l2);box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.cxpDialog:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+.cxpDialogHead{display:flex;align-items:flex-start;gap:10px}
+.cxpDialogTitle{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.cxpDialogIcon{width:32px;height:32px;border-radius:8px;flex:none;object-fit:cover}
+.cxpDialogName{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;font-weight:600;word-break:break-all;color:var(--dsw-alias-label-primary)}
+.cxpDialogClose{flex:none;width:26px;height:26px;border:0;border-radius:6px;background:none;color:var(--dsw-alias-label-secondary);font-size:18px;line-height:1;cursor:pointer}
+.cxpDialogClose:hover{background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary)}
+.cxpDialogMeta{display:flex;flex-wrap:wrap;gap:10px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}
+.cxpDialogTags{display:flex;flex-wrap:wrap;gap:6px}
+.cxpDialogDesc{margin:0;font-size:12.5px;line-height:1.65;color:var(--dsw-alias-label-primary)}
+.cxpDialogShots{display:flex;gap:8px;overflow-x:auto}
+.cxpDialogShot{height:132px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);flex:none}
+.cxpDialogRow{display:flex;align-items:flex-start;gap:10px;font-size:12px}
+.cxpDialogLabel{flex:none;width:64px;color:var(--dsw-alias-label-secondary)}
+.cxpDialogCode{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.7;padding:6px 8px;border-radius:6px;background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-layer-2));word-break:break-all;color:var(--dsw-alias-label-primary)}
+.cxpDialogActions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:4px}
+.cxpDim{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}
 .cxpOutdated{color:var(--dsw-alias-text-warning,var(--dsw-alias-brand-warning));font-weight:600}
 .cxpUpgradeBtn{cursor:pointer;background:none;border:none;padding:0}
 .cxpUpgradeBtn:hover{text-decoration:underline}
@@ -435,6 +472,38 @@ window.__ModuleLoader__.load({
       return installed ? 'off' : 'none'
     }
 
+    /**
+     * 详情弹窗的数据合并：市场记录 > 本机 package.json > 空。
+     * 抽成纯函数是因为弹窗一白屏整块面板就没了，它得能单测。
+     */
+    function detailModel(pkg, meta, marketRow, profiles, currentProfile, nav) {
+      const m = meta || {}
+      const row = marketRow || null
+      const text = (v) => (typeof v === 'string' && v !== '' ? v : null)
+      const desc = row && row.description ? text(row.description.zh) || text(row.description.en) : null
+      const holders = profiles.filter((p) => stateOf(p, pkg) !== 'none').map((p) => p.name)
+      const cur = profiles.find((p) => p.name === currentProfile) || null
+      return {
+        pkg,
+        description: desc || text(m.description),
+        repoHref: (row && text(row.url)) || text(m.repo),
+        homeHref: (row && text(row.page)) || text(m.homepage),
+        icon: row ? text(row.icon) : null,
+        owner: row ? text(row.owner) : null,
+        version: (row ? text(row.version) : null) || text(m.version),
+        stars: row && typeof row.stars === 'number' ? row.stars : null,
+        downloads: row && typeof row.downloads === 'number' ? row.downloads : null,
+        added: row ? text(row.added) : null,
+        category: row && Array.isArray(row.category) ? row.category : [],
+        capabilities: row && Array.isArray(row.capabilities) ? row.capabilities : [],
+        screenshots: row && Array.isArray(row.screenshots) ? row.screenshots : [],
+        install: row ? text(row.install) : null,
+        holders,
+        // 市场详情页只认得市场里的包，且只有当前 profile 真装了它才打得开。
+        canOpenMarket: Boolean(cur && stateOf(cur, pkg) !== 'none' && nav && typeof nav.openBundle === 'function'),
+      }
+    }
+
     function MatrixPage() {
       const [state, setState] = useState({ status: 'loading', data: null, error: '' })
       const [filter, setFilter] = useState('')
@@ -456,6 +525,9 @@ window.__ModuleLoader__.load({
       const [collapsed, setCollapsed] = useState(() => new Set())
       const [versionRows, setVersionRows] = useState(null)
       const [versionLoading, setVersionLoading] = useState(false)
+      const [detailPkg, setDetailPkg] = useState('')
+      const [marketRows, setMarketRows] = useState(null)
+      const [currentProfile, setCurrentProfile] = useState('')
       const bodyRef = useRef(null)
       const theadRef = useRef(null)
 
@@ -493,6 +565,24 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         load()
       }, [load])
+
+      // 详情弹窗要的市场资料：打开哪个包就只问哪个包，答案按包名落缓存（未收录记 null）。
+      useEffect(() => {
+        if (detailPkg === '') return
+        if (marketRows !== null && (marketRows.__none === true || marketRows[detailPkg] !== undefined)) return
+        fetch(ROUTE + 'market?pkgs=' + encodeURIComponent(detailPkg), { method: 'GET', headers: { accept: 'application/json' } })
+          .then((res) => res.json())
+          .then((data) => {
+            if (data && data.available === false) {
+              setMarketRows({ __none: true })
+              return
+            }
+            const rows = data && data.rows && typeof data.rows === 'object' ? data.rows : {}
+            setMarketRows((prev) => ({ ...(prev || {}), [detailPkg]: rows[detailPkg] ?? null }))
+            if (data && typeof data.current === 'string') setCurrentProfile(data.current)
+          })
+          .catch(() => setMarketRows((prev) => ({ ...(prev || {}), [detailPkg]: null })))
+      }, [detailPkg, marketRows])
 
       const profiles = useMemo(() => {
         const list = state.data && Array.isArray(state.data.profiles) ? state.data.profiles : []
@@ -1028,28 +1118,17 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: 'cxpPkgLine' },
-              fallbackHref || pluginNav
-                ? h(
-                    'a',
-                    {
-                      className: 'cxpPkgName',
-                      href: fallbackHref || undefined,
-                      target: pluginNav ? undefined : '_blank',
-                      rel: pluginNav ? undefined : 'noopener noreferrer',
-                      title: pluginNav ? t('detail') : fallbackHref,
-                      'aria-label': (pluginNav ? t('detail') : t('repo')) + ': ' + pkg,
-                      onClick: (event) => {
-                        if (pluginNav && typeof pluginNav.openBundle === 'function') {
-                          event.preventDefault()
-                          pluginNav.openBundle(pkg)
-                        } else if (!fallbackHref) {
-                          event.preventDefault()
-                        }
-                      },
-                    },
-                    pkg,
-                  )
-                : h('span', { className: 'cxpPkgName' }, pkg),
+              h(
+                'button',
+                {
+                  className: 'cxpPkgName cxpPkgBtn',
+                  type: 'button',
+                  title: t('detail'),
+                  'aria-label': t('detail') + ': ' + pkg,
+                  onClick: () => setDetailPkg(pkg),
+                },
+                pkg,
+              ),
               repoHref
                 ? h(
                     'a',
@@ -1169,6 +1248,143 @@ window.__ModuleLoader__.load({
         for (const { pkg, version } of block.rows) rows.push(renderPkgRow(pkg, version))
       }
 
+      // 详情弹窗：市场有记录就是市场详情，没有就退化成「本机可查到的这点信息 +
+      // GitHub 新标签」。名字永远可点，不会再有「点了没反应」的格子。
+      const renderDetail = () => {
+        if (detailPkg === '') return null
+        const d = detailModel(
+          detailPkg,
+          metaMap[detailPkg],
+          marketRows ? marketRows[detailPkg] : null,
+          profiles,
+          currentProfile,
+          pluginNav,
+        )
+        const close = () => setDetailPkg('')
+
+        return h(
+          'div',
+          {
+            className: 'cxpOverlay',
+            role: 'presentation',
+            onClick: (event) => {
+              if (event.target === event.currentTarget) close()
+            },
+            onKeyDown: (event) => {
+              if (event.key === 'Escape') {
+                event.stopPropagation()
+                close()
+              }
+            },
+          },
+          h(
+            'div',
+            {
+              className: 'cxpDialog',
+              role: 'dialog',
+              'aria-modal': 'true',
+              'aria-label': detailPkg,
+            },
+            h(
+              'div',
+              { className: 'cxpDialogHead' },
+              h(
+                'div',
+                { className: 'cxpDialogTitle' },
+                d.icon ? h('img', { className: 'cxpDialogIcon', src: d.icon, alt: '' }) : null,
+                h('span', { className: 'cxpDialogName' }, detailPkg),
+              ),
+              h(
+                'button',
+                { className: 'cxpDialogClose', type: 'button', title: t('close'), 'aria-label': t('close'), autoFocus: true, onClick: close },
+                '\u00d7',
+              ),
+            ),
+            h(
+              'div',
+              { className: 'cxpDialogMeta' },
+              d.owner ? h('span', null, 'by ' + d.owner) : null,
+              d.version ? h('span', null, 'v' + d.version) : null,
+              d.downloads !== null ? h('span', null, '\u2193 ' + d.downloads) : null,
+              d.stars !== null ? h('span', null, '\u2605 ' + d.stars) : null,
+              d.added ? h('span', null, d.added) : null,
+            ),
+            d.category.length > 0
+              ? h('div', { className: 'cxpDialogTags' }, d.category.map((c) => h('span', { key: c, className: 'cxpKind' }, c)))
+              : null,
+            d.description
+              ? h('p', { className: 'cxpDialogDesc' }, d.description)
+              : h('p', { className: 'cxpDialogDesc cxpDim' }, t('noIntro')),
+            d.screenshots.length > 0
+              ? h(
+                  'div',
+                  { className: 'cxpDialogShots' },
+                  d.screenshots.slice(0, 3).map((src, i) =>
+                    h('img', { key: i, className: 'cxpDialogShot', src, alt: '', loading: 'lazy' }),
+                  ),
+                )
+              : null,
+            d.capabilities.length > 0
+              ? h(
+                  'div',
+                  { className: 'cxpDialogRow' },
+                  h('span', { className: 'cxpDialogLabel' }, t('capabilities')),
+                  h('span', { className: 'cxpDialogTags' }, d.capabilities.map((c) => h('span', { key: c, className: 'cxpKind' }, c))),
+                )
+              : null,
+            d.install
+              ? h(
+                  'div',
+                  { className: 'cxpDialogRow' },
+                  h('span', { className: 'cxpDialogLabel' }, t('installCmd')),
+                  h('code', { className: 'cxpDialogCode' }, d.install),
+                )
+              : null,
+            h(
+              'div',
+              { className: 'cxpDialogRow' },
+              h('span', { className: 'cxpDialogLabel' }, t('holders')),
+              d.holders.length > 0
+                ? h('span', { className: 'cxpDialogTags' }, d.holders.map((n) => h('span', { key: n, className: 'cxpKind' }, n)))
+                : h('span', { className: 'cxpDim' }, t('none')),
+            ),
+            h(
+              'div',
+              { className: 'cxpDialogActions' },
+              d.canOpenMarket
+                ? h(
+                    'button',
+                    {
+                      className: 'cxpBtn cxpPrimary',
+                      type: 'button',
+                      onClick: () => {
+                        close()
+                        pluginNav.openBundle(detailPkg)
+                      },
+                    },
+                    t('openInMarket'),
+                  )
+                : null,
+              d.repoHref
+                ? h(
+                    'a',
+                    { className: 'cxpBtn cxpSecondary', href: d.repoHref, target: '_blank', rel: 'noopener noreferrer' },
+                    t('openRepo'),
+                  )
+                : null,
+              d.homeHref
+                ? h(
+                    'a',
+                    { className: 'cxpBtn cxpSecondary', href: d.homeHref, target: '_blank', rel: 'noopener noreferrer' },
+                    t('openPage'),
+                  )
+                : null,
+              h('button', { className: 'cxpBtn cxpSecondary', type: 'button', onClick: close }, t('close')),
+            )
+          ),
+        )
+      }
+
       return h(
         'div',
         { className: 'cxp' },
@@ -1272,12 +1488,14 @@ window.__ModuleLoader__.load({
                 h('tbody', null, rows),
               ),
         ),
+        renderDetail(),
       )
     }
 
     return {
       inject: ['slots', 'locale'],
       classify,
+      detailModel,
       apply: function* (ctx) {
         ctx.effect(() => injectCss(), 'dsh-cross-profile: stylesheet')
         ctx.effect(() => ctx.locale.register(NS, DICT), 'dsh-cross-profile: dictionaries')

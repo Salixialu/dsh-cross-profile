@@ -38,13 +38,14 @@ mod.apply({
     webServer: { register: (r) => { routes.set(r.path.split('/').pop(), r); return () => {} } },
   }),
 })
-assert.equal(routes.size, 7, 'seven routes registered')
+assert.equal(routes.size, 8, 'eight routes registered')
 console.log('✓ 路由注册:', [...routes.keys()].join(', '))
 
 /** 把 handler 当 HTTP 跑一遍，返回 { status, body }。 */
-function call(name, { method = 'GET', body, headers = {}, remote = '127.0.0.1' } = {}) {
+function call(name, { method = 'GET', body, headers = {}, remote = '127.0.0.1', params = '' } = {}) {
   const req = {
     method,
+    url: '/api/dsh-cross-profile/' + name + (params === '' ? '' : '?' + params),
     headers: { host: '127.0.0.1:54949', ...headers },
     socket: { remoteAddress: remote },
     on: null,
@@ -80,6 +81,52 @@ assert.equal(byName.beta.installed['@deepseek-ai/dsh-base'], true, '官方包判
 assert.deepEqual(st.body.notes, {}, '初始无备注')
 assert.deepEqual(st.body.hidden, [], '初始无屏蔽')
 assert.deepEqual(st.body.groups, [], '初始无分组')
+// ---- market（无 catalog 时如实说没有，客户端据此回退 GitHub）----
+const noMarket = await call('market', { params: 'pkgs=dsh-ops' })
+assert.equal(noMarket.status, 200)
+assert.equal(noMarket.body.available, false, '没装 dsh-market 时 available=false')
+assert.deepEqual(noMarket.body.rows, {})
+
+// 写一份假的 catalog-served 缓存，验证 npm 名与目录名两条索引都命中
+const catalogDir = join(home, 'dsh-market', 'catalog-served', 'v1')
+mkdirSync(catalogDir, { recursive: true })
+writeFileSync(join(catalogDir, 'abc.json'), JSON.stringify({
+  schema: 'dsh-market/catalog-served/v1',
+  data: {
+    plugins: [
+      {
+        name: 'dsh-ops',
+        npm: 'dsh-ops',
+        owner: 'someone',
+        url: 'https://github.com/someone/dsh-ops',
+        page: 'https://awesome-dsh-plugin.com/p/someone/dsh-ops/',
+        version: '0.5.7',
+        stars: 12,
+        downloads: 340,
+        category: ['devtools'],
+        description: { zh: '运维工具', en: 'Ops tools' },
+        capabilities: ['shell', 'fs-read'],
+        capabilityRedLines: [],
+        install: 'dsh plugin --profile alpha add dsh-ops',
+        added: '2026-11-01',
+        icon: 'https://example.test/i.png',
+        screenshots: ['https://example.test/s.png'],
+      },
+      { name: 'renamed-alias', npm: null, url: 'https://github.com/x/y' },
+    ],
+  },
+}))
+const withMarket = await call('market', { params: 'pkgs=dsh-ops,not-in-market' })
+assert.equal(withMarket.body.available, true)
+assert.equal(withMarket.body.rows['dsh-ops'].owner, 'someone')
+assert.equal(withMarket.body.rows['dsh-ops'].description.zh, '运维工具')
+assert.equal(withMarket.body.rows['dsh-ops'].screenshots.length, 1)
+assert.equal(withMarket.body.rows['not-in-market'], undefined, '市场没收录的包不编造记录')
+// 目录名兜底：没有 npm 字段的条目也能按名字命中
+const byNameHit = await call('market', { params: 'pkgs=renamed-alias' })
+assert.equal(byNameHit.body.rows['renamed-alias'].url, 'https://github.com/x/y')
+console.log('✓ market: 无目录时 available=false；有目录时按 npm/名字命中，未收录不编造')
+
 console.log('✓ state: 3 个 profile，官方包不误报缺失，notes/hidden/groups 初始为空')
 
 // ---- mount off（alpha 卸载 dsh-ops，不删包）----
