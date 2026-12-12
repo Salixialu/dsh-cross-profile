@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "license": "MIT",
   "description": "Cross-profile plugin matrix for DeepSeek Harness: see every profile's installed and mounted plugins in one grid and mount, unmount, or fill them in place.",
   "exports": {
     ".": "./index.js",
@@ -19,6 +20,8 @@
     "icon.svg"
   ],
   "dsh": {
+    "capabilities": ["fs:read", "fs:write", "subprocess", "network:egress", "network:ingress"],
+    "labels": ["remote-access"],
     "bundle": {
       "patch": "./cordis.patch.yml"
     },

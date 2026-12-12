@@ -38,7 +38,7 @@ mod.apply({
     webServer: { register: (r) => { routes.set(r.path.split('/').pop(), r); return () => {} } },
   }),
 })
-assert.equal(routes.size, 6, 'six routes registered')
+assert.equal(routes.size, 7, 'seven routes registered')
 console.log('✓ 路由注册:', [...routes.keys()].join(', '))
 
 /** 把 handler 当 HTTP 跑一遍，返回 { status, body }。 */
@@ -185,6 +185,32 @@ assert.equal(groupsRemote.status, 403, '非回环来源被拒')
 const groupsWrongMethod = await call('groups', { method: 'GET' })
 assert.equal(groupsWrongMethod.status, 405)
 console.log('✓ groups 护栏: 合法写/空名/超长/重名/非法包名/非数组/非本机/方法 全验')
+
+// ---- versions 版本对比 ----
+{
+  const fake = async (url) => {
+    const m = /\/dsh-ops\/latest$/.exec(url)
+    const m2 = /\/dsh-free-search\/latest$/.exec(url)
+    if (m) return { ok: true, json: async () => ({ version: '0.6.0' }) }
+    if (m2) return { ok: true, json: async () => ({ version: '9.9.9' }) }
+    return { ok: false, json: async () => ({}) }
+  }
+  globalThis.fetch = fake
+  const v = await call('versions', { method: 'POST', body: { pkgs: ['dsh-ops', 'dsh-free-search'] } })
+  assert.equal(v.status, 200)
+  // dsh-ops 当前依赖 ^0.5.7，但 meta.real 来自 node_modules 的 package.json，测试没写它 → current null → unknown
+  assert.equal(v.body.rows['dsh-ops'].latest, '0.6.0')
+  assert.equal(v.body.rows['dsh-free-search'].latest, '9.9.9')
+  const vEmpty = await call('versions', { method: 'POST', body: { pkgs: [] } })
+  assert.equal(vEmpty.status, 400)
+  const vBad = await call('versions', { method: 'POST', body: { pkgs: ['a/../../evil'] } })
+  assert.equal(vBad.status, 400)
+  const vRemote = await call('versions', { remote: '10.0.0.5', method: 'POST', body: { pkgs: ['x'] } })
+  assert.equal(vRemote.status, 403)
+  const vMethod = await call('versions', { method: 'GET' })
+  assert.equal(vMethod.status, 405)
+  console.log('✓ versions: 拉 latest + 空/非法包名/非本机/方法 护栏')
+}
 
 // ---- 迁移旧 notes 文件 ----
 const legacyHome = mkdtempSync(join(tmpdir(), 'cxp-migrate-'))

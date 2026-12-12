@@ -364,6 +364,76 @@ function runLine(line, cwd, timeoutMs) {
   })
 }
 
+/* ------------------------------ 版本对比（market） ------------------------------ */
+
+const DEFAULT_REGISTRY = 'https://registry.npmjs.org'
+
+/** 要问哪个 registry：env 优先，其次 ~/.npmrc 的 registry=，最后 npmjs.org。 */
+function registryUrl() {
+  const env = process.env.npm_config_registry || process.env.NPM_CONFIG_REGISTRY
+  if (typeof env === 'string' && env.trim() !== '') return env.trim().replace(/\/+$/, '')
+  try {
+    const npmrc = readFileSync(join(homedir(), '.npmrc'), 'utf8')
+    for (const line of npmrc.split(/\r?\n/)) {
+      const m = /^\s*registry\s*=\s*(\S+)/.exec(line)
+      if (m) return m[1].replace(/\/+$/, '')
+    }
+  } catch {
+    /* 没有 .npmrc */
+  }
+  return DEFAULT_REGISTRY
+}
+
+/** 拉一个包在 registry 上的 latest 版本号；离线/私有/404 一律 null，不打断整批。 */
+async function fetchLatest(reg, pkg) {
+  try {
+    const res = await fetch(`${reg}/${encodeURIComponent(pkg)}/latest`, {
+      signal: AbortSignal.timeout(10000),
+      headers: { accept: 'application/json', 'user-agent': 'dsh-cross-profile' },
+    })
+    if (!res.ok) return null
+    const j = await res.json()
+    return typeof j?.version === 'string' ? j.version : null
+  } catch {
+    return null
+  }
+}
+
+/** 只比 x.y.z 三段；非 semver 或读不到返回 null（当作不可比）。 */
+function parseSemver(v) {
+  if (typeof v !== 'string') return null
+  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v.trim())
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
+}
+
+function cmpSemver(a, b) {
+  const pa = parseSemver(a)
+  const pb = parseSemver(b)
+  if (!pa || !pb) return null
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1
+  }
+  return 0
+}
+
+/** 并发上限 = limit 的 map；每个 fn 的错误吞成 undefined，不拖垮整批。 */
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length)
+  let i = 0
+  const worker = async () => {
+    while (i < items.length) {
+      const idx = i++
+      try {
+        out[idx] = await fn(items[idx])
+      } catch {
+        out[idx] = undefined
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()))
+  return out
+}
+
 /* ------------------------------ HTTP 样板 ------------------------------ */
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
@@ -436,6 +506,56 @@ function badName(value, re, label) {
 
 function makeRoutes() {
   return [
+    {
+      kind: 'exact',
+      path: ROUTE_PREFIX + 'versions',
+      handler: async (req, res) => {
+        if (!isLoopback(req)) {
+          writeJson(res, 403, { error: '仅允许本机访问' })
+          return
+        }
+        if (req.method !== 'POST') {
+          writeJson(res, 405, { error: '只支持 POST' })
+          return
+        }
+        const body = await readJsonBody(req)
+        if (body === undefined) {
+          writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
+          return
+        }
+        const pkgs = Array.isArray(body.pkgs) ? body.pkgs : []
+        if (pkgs.length === 0) {
+          writeJson(res, 400, { error: 'pkgs 不能为空' })
+          return
+        }
+        if (pkgs.length > 200) {
+          writeJson(res, 400, { error: 'pkgs 最多 200 个' })
+          return
+        }
+        for (const p of pkgs) {
+          const bad = badName(p, PKG_RE, '包名')
+          if (bad !== undefined) {
+            writeJson(res, 400, { error: bad })
+            return
+          }
+        }
+        const reg = registryUrl()
+        const latest = await mapLimit(pkgs, 6, (pkg) => fetchLatest(reg, pkg))
+        const data = listProfiles()
+        const meta = data.meta || {}
+        const rows = {}
+        for (let i = 0; i < pkgs.length; i++) {
+          const pkg = pkgs[i]
+          const cur = (meta[pkg] && meta[pkg].real) || null
+          rows[pkg] = {
+            current: cur,
+            latest: latest[i] ?? null,
+            state: latest[i] && cur ? (cmpSemver(latest[i], cur) === 1 ? 'outdated' : 'current') : 'unknown',
+          }
+        }
+        writeJson(res, 200, { registry: reg, rows })
+      },
+    },
     {
       kind: 'exact',
       path: ROUTE_PREFIX + 'state',

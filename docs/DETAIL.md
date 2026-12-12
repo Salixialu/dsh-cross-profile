@@ -20,6 +20,15 @@
 
 首次写入前会给该 profile 的 `package.json` 留一份 `package.json.bak`；已经存在就不再覆盖，所以永远只有一份，不按时间戳堆积。
 
+## 声明的能力
+
+本插件在 `package.json` 里声明了 `capabilities: [fs:read, fs:write, subprocess, network:egress, network:ingress]`。其中 `subprocess` 与 `network:ingress` 是真实在用的能力，但 `dsh-standards` 的静态检查看不到——因为它只识别 `ctx.subprocess`、`ctx.webServer` 这两个字面量写法：
+
+- **subprocess**：实现里用的是 `node:child_process` 的裸 `spawn`（调 `dsh plugin` CLI 和 `npm`），没走 `ctx.subprocess` 门面，所以静态 trigger 匹配不到。
+- **network:ingress**：用的是 `ctx.inject(['webServer'])` 拿 web 上下文再 `server.register(route)`，也没命中 `ctx.webServer` 字面量 trigger。
+
+这两条是「声明了但静态不可见」，不是没用，不要为了消 WARN 删掉声明。
+
 ## 必须知道的限制
 
 - **重启才生效**。改动落地的是磁盘上的 manifest，运行中的进程读的是启动快照；那个 profile 正在跑，退出时还可能把内存里的旧 manifest 写回去，覆盖你的改动。
