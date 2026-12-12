@@ -78,7 +78,7 @@ console.log('✓ client: pluginNavigation 订阅 + 双 slot 注册 + 注入回�
 // 新 UI 交互的字典键齐备（zh/en 双份，函数值可调用）
 const zh = registeredDict.zh
 const en = registeredDict.en
-for (const k of ['confirmInstall', 'confirmUpgrade', 'installing', 'toastOk', 'shownCount']) {
+for (const k of ['confirmInstall', 'confirmUpgrade', 'installing', 'toastOk', 'shownCount', 'intro', 'noIntro']) {
   assert.ok(k in zh && k in en, `DICT 键 ${k} 双语齐备`)
 }
 assert.equal(zh.confirmUpgrade(3), '确认升级 3 个 profile?')

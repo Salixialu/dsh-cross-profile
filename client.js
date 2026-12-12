@@ -72,6 +72,8 @@ window.__ModuleLoader__.load({
         'groupPlaceholder': '输入分组名…',
         'detail': '查看详情',
         'repo': '在 GitHub 查看',
+        'intro': '简介',
+        'noIntro': '该包没有提供简介',
         'autoGroup': '智能分组',
         'checkVersions': '检查更新',
         'noUpgradable': '没有可检查的第三方包',
@@ -145,6 +147,8 @@ window.__ModuleLoader__.load({
         'groupPlaceholder': 'Group name…',
         'detail': 'Open details',
         'repo': 'View on GitHub',
+        'intro': 'About',
+        'noIntro': 'This package has no description.',
         'autoGroup': 'Auto-group',
         'checkVersions': 'Check updates',
         'noUpgradable': 'No third-party packages to check',
@@ -207,6 +211,10 @@ window.__ModuleLoader__.load({
 .cxpHideBtn{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:none;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;border-radius:4px;opacity:.55;flex:none}
 .cxpHideBtn:hover,.cxpHideBtn:focus-visible{opacity:1}
 .cxpHideBtn:hover{color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-layer-2))}
+.cxpInfoBtn{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:none;background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:pointer;border-radius:4px;opacity:.55;flex:none;padding:0;transition:opacity .15s ease,color .15s ease,background .15s ease}
+.cxpInfoBtn:hover,.cxpInfoBtn:focus-visible{opacity:1;color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-layer-2))}
+.cxpInfoBtn.on{opacity:1;color:var(--dsw-alias-brand-primary)}
+.cxpIntro{margin-top:4px;padding:8px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1);font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);white-space:normal;max-width:340px;overflow-wrap:anywhere}
 .cxpGroupRow td{background:var(--dsw-alias-bg-layer-2);font-weight:600;color:var(--dsw-alias-label-secondary);font-size:11.5px;position:sticky;top:var(--cxp-thead-h,29px);z-index:1;padding:10px 12px;box-shadow:inset 0 1px 0 var(--dsw-alias-border-l1)}
 .cxpGroupBar{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;border-radius:8px;padding:2px 4px;transition:background .15s ease}
 .cxpGroupBar:hover{background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-layer-2))}
@@ -410,6 +418,16 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function InfoIcon({ size }) {
+      const edge = size || 13
+      return h(
+        'svg',
+        { width: edge, height: edge, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
+        h('circle', { cx: 8, cy: 8, r: 6.2, stroke: 'currentColor', strokeWidth: 1.4 }),
+        h('path', { d: 'M8 7.2v4M8 4.8v.2', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' }),
+      )
+    }
+
     /* ------------------------------ 页 ------------------------------ */
 
     // 智能分组规则：按前缀 + 关键词把未分组包聚类，返回组名 DICT key；未命中返回 null。
@@ -456,6 +474,7 @@ window.__ModuleLoader__.load({
       const [collapsed, setCollapsed] = useState(() => new Set())
       const [versionRows, setVersionRows] = useState(null)
       const [versionLoading, setVersionLoading] = useState(false)
+      const [infoPkg, setInfoPkg] = useState('')
       const bodyRef = useRef(null)
       const theadRef = useRef(null)
 
@@ -938,6 +957,8 @@ window.__ModuleLoader__.load({
       const renderPkgRow = (pkg, version) => {
         const meta = metaMap[pkg] || {}
         const noteText = typeof notes[pkg] === 'string' ? notes[pkg] : ''
+        const descText = typeof meta.description === 'string' ? meta.description.trim() : ''
+        const infoOpen = infoPkg === pkg
         const kind = meta.versionKind
         const vLabel = versionLabel(kind, version)
         const repoHref = typeof meta.repo === 'string' && meta.repo !== '' ? meta.repo : null
@@ -1050,6 +1071,18 @@ window.__ModuleLoader__.load({
                     pkg,
                   )
                 : h('span', { className: 'cxpPkgName' }, pkg),
+              h(
+                'button',
+                {
+                  className: 'cxpInfoBtn' + (infoOpen ? ' on' : ''),
+                  type: 'button',
+                  title: t('intro'),
+                  'aria-label': t('intro') + ': ' + pkg,
+                  'aria-expanded': infoOpen,
+                  onClick: () => setInfoPkg(infoOpen ? '' : pkg),
+                },
+                h(InfoIcon, { size: 13 }),
+              ),
               repoHref
                 ? h(
                     'a',
@@ -1096,6 +1129,9 @@ window.__ModuleLoader__.load({
                 h(EditIcon, { size: 13 }),
               ),
             ),
+            infoOpen
+              ? h('div', { className: 'cxpIntro' }, descText === '' ? t('noIntro') : descText)
+              : null,
             noteLine,
           ),
           cells,
