@@ -9,7 +9,7 @@
  * 「补齐」是唯一的外呼：`dsh plugin --profile <n> add <pkg>@<ver>`，把某个包装进
  * 缺它的 profile。CLI 不在 PATH 时如实报错，不假装成功。
  */
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -30,6 +30,8 @@ const PROTECTED = new Set([
 ])
 const PROFILE_SKIP = new Set(['node_modules'])
 const MAX_BODY = 256 * 1024
+// 备注里要放图片链接，300 字塞不下两张，放宽到 1000。
+const NOTE_MAX = 1000
 /** 官方 bundle 随 DSH 发行，住在 npm 全局安装目录而不是 profile node_modules。 */
 const OFFICIAL_NODE_MODULES = join(
   process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'),
@@ -502,93 +504,6 @@ function badName(value, re, label) {
   return undefined
 }
 
-/* ------------------------------ 插件市场索引 ------------------------------ */
-
-/**
- * dsh-market 把整份 registry（约 20MB / 15k 条）缓存成 json 落在自己的目录里。
- * 直接读这份文件比走 HTTP 省一步端口发现，也避开 20MB 的 JSON 传输。
- *
- * 只解析一次：按 mtime+size 判失效，命中就直接返回同一份 Map。
- * 没装 dsh-market 时返回 null，调用方回退 GitHub。
- */
-const MARKET_CACHE = { stamp: '', index: null }
-
-function marketCatalogFile() {
-  const dir = join(dshHome(), 'dsh-market', 'catalog-served', 'v1')
-  try {
-    const files = readdirSync(dir).filter((f) => f.endsWith('.json'))
-    if (files.length === 0) return null
-    // 多份就取最新的那份。
-    let best = null
-    for (const f of files) {
-      const p = join(dir, f)
-      const st = statSync(p)
-      if (best === null || st.mtimeMs > best.mtimeMs) best = { path: p, mtimeMs: st.mtimeMs, size: st.size }
-    }
-    return best
-  } catch {
-    return null
-  }
-}
-
-function slimMarket(entry) {
-  const desc = entry.description && typeof entry.description === 'object' ? entry.description : {}
-  const category = Array.isArray(entry.category) ? entry.category.filter((c) => typeof c === 'string') : []
-  return {
-    name: typeof entry.name === 'string' ? entry.name : '',
-    owner: typeof entry.owner === 'string' ? entry.owner : '',
-    url: typeof entry.url === 'string' ? entry.url : '',
-    page: typeof entry.page === 'string' ? entry.page : '',
-    version: typeof entry.version === 'string' ? entry.version : '',
-    stars: typeof entry.stars === 'number' ? entry.stars : null,
-    downloads: typeof entry.downloads === 'number' ? entry.downloads : null,
-    category,
-    description: {
-      zh: typeof desc.zh === 'string' ? desc.zh : '',
-      en: typeof desc.en === 'string' ? desc.en : '',
-    },
-    capabilities: Array.isArray(entry.capabilities) ? entry.capabilities : [],
-    redLines: Array.isArray(entry.capabilityRedLines) ? entry.capabilityRedLines : [],
-    install: typeof entry.install === 'string' ? entry.install : '',
-    added: typeof entry.added === 'string' ? entry.added : '',
-    icon: typeof entry.icon === 'string' ? entry.icon : '',
-    screenshots: Array.isArray(entry.screenshots) ? entry.screenshots.filter((s) => typeof s === 'string') : [],
-  }
-}
-
-/** 市场索引：npm 字段与显示名双向索引，指向同一份 slim 记录。 */
-function marketIndex() {
-  const file = marketCatalogFile()
-  if (file === null) return null
-  const stamp = file.mtimeMs + ':' + file.size
-  if (MARKET_CACHE.stamp === stamp && MARKET_CACHE.index !== null) return MARKET_CACHE.index
-  let arr
-  try {
-    const raw = JSON.parse(readFileSync(file.path, 'utf8'))
-    arr = raw && raw.data && Array.isArray(raw.data.plugins) ? raw.data.plugins : []
-  } catch {
-    return null
-  }
-  const byNpm = new Map()
-  const byName = new Map()
-  for (const entry of arr) {
-    if (entry === null || typeof entry !== 'object') continue
-    const slim = slimMarket(entry)
-    if (typeof entry.npm === 'string' && entry.npm !== '') byNpm.set(entry.npm, slim)
-    if (slim.name !== '') byName.set(slim.name, slim)
-  }
-  MARKET_CACHE.stamp = stamp
-  MARKET_CACHE.index = { byNpm, byName }
-  return MARKET_CACHE.index
-}
-
-/** 包名 → 市场记录；npm 字段优先（社区包的 npm 名可能不等于目录名）。 */
-function marketEntry(pkg) {
-  const index = marketIndex()
-  if (index === null) return null
-  return index.byNpm.get(pkg) || index.byName.get(pkg) || null
-}
-
 /* ------------------------------ 路由 ------------------------------ */
 
 function makeRoutes() {
@@ -660,38 +575,6 @@ function makeRoutes() {
         } catch (error) {
           writeJson(res, 500, { error: String(error && error.message ? error.message : error) })
         }
-      },
-    },
-    {
-      kind: 'exact',
-      path: ROUTE_PREFIX + 'market',
-      handler: async (req, res) => {
-        if (!isLoopback(req)) {
-          writeJson(res, 403, { error: '仅允许本机访问' })
-          return
-        }
-        if (req.method !== 'GET') {
-          writeJson(res, 405, { error: '只支持 GET' })
-          return
-        }
-        const url = new URL(req.url || '/', 'http://127.0.0.1')
-        const badges = (url.searchParams.get('pkgs') || '').split(',').filter((s) => s !== '')
-        if (badges.length > 300) {
-          writeJson(res, 400, { error: 'pkgs 最多 300 个' })
-          return
-        }
-        const index = marketIndex()
-        if (index === null) {
-          // 没装 dsh-market（或它还没缓存过目录）：如实说没有，客户端回退 GitHub。
-          writeJson(res, 200, { available: false, current: process.env.DSH_PROFILE || null, rows: {} })
-          return
-        }
-        const rows = {}
-        for (const pkg of badges) {
-          const entry = index.byNpm.get(pkg) || index.byName.get(pkg) || null
-          if (entry !== null) rows[pkg] = entry
-        }
-        writeJson(res, 200, { available: true, current: process.env.DSH_PROFILE || null, rows })
       },
     },
     {
@@ -810,8 +693,8 @@ function makeRoutes() {
           return
         }
         const text = body.text === undefined ? '' : body.text
-        if (text.length > 300) {
-          writeJson(res, 400, { error: '备注最多 300 字' })
+        if (text.length > NOTE_MAX) {
+          writeJson(res, 400, { error: '备注最多 ' + NOTE_MAX + ' 字（含图片链接）' })
           return
         }
         try {
