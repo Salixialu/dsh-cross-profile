@@ -716,8 +716,10 @@ window.__ModuleLoader__.load({
             if (data && data.error) showToast(String(data.error), 'err')
             else if (data && data.notes) {
               setState((prev) => ({ ...prev, data: { ...prev.data, notes: data.notes } }))
-              setEditingPkg('')
-              setDraft('')
+              // 只收起自己这一格：失焦保存期间用户可能已经点开另一行的编辑框，
+              // 无条件清空会把新打开的编辑器一起关掉。
+              setEditingPkg((cur) => (cur === pkg ? '' : cur))
+              setDraft((cur) => (cur === draft ? '' : cur))
             } else showToast(t('failed'), 'err')
           })
           .catch((error) => showToast(String(error && error.message || error), 'err'))
