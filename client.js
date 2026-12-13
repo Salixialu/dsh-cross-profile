@@ -82,6 +82,10 @@ window.__ModuleLoader__.load({
         'installing': '安装中…',
         'toastOk': '完成',
         'shownCount': (a, b) => '显示 ' + a + ' / ' + b,
+        'clearFilter': '清空筛选',
+        'emptyFiltered': '没有匹配的插件',
+        'emptyHint': '换个关键字，或清空筛选看看全部。',
+        'editHint': 'Enter 保存 · Esc 取消',
         'gOfficialUi': '官方 UI',
         'gOfficialExp': '官方实验',
         'gOfficialCore': '官方核心',
@@ -154,6 +158,10 @@ window.__ModuleLoader__.load({
         'installing': 'Installing…',
         'toastOk': 'Done',
         'shownCount': (a, b) => a + ' / ' + b + ' shown',
+        'clearFilter': 'Clear filter',
+        'emptyFiltered': 'No matching bundles',
+        'emptyHint': 'Try another keyword, or clear the filter to see everything.',
+        'editHint': 'Enter saves · Esc cancels',
         'gOfficialUi': 'Official UI',
         'gOfficialExp': 'Official experimental',
         'gOfficialCore': 'Official core',
@@ -255,6 +263,65 @@ window.__ModuleLoader__.load({
 .cxpCell:focus-visible,.cxpBtn:focus-visible,.cxpInput:focus-visible,.cxpNoteText:focus-visible,.cxpGroupInput:focus-visible,.cxpNoteBtn:focus-visible,.cxpIconBtn:focus-visible,.cxpHideBtn:focus-visible,.cxpEditBtn:focus-visible,.cxpUpgradeBtn:focus-visible,.cxpPkgNote:focus-visible,.cxpNoteEmpty:focus-visible,.cxpGroupSelect:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
 .cxpCell.confirm{color:var(--dsw-alias-state-error-primary);border-color:currentColor;background:color-mix(in srgb,currentColor 10%,transparent);font-weight:600}
 .cxpCell,.cxpHideBtn,.cxpEditBtn{transition:background .15s ease,color .15s ease,border-color .15s ease,opacity .15s ease}
+
+/* 首列固定：profile 多到横向滚动时包名不跟着跑 */
+.cxpTable th:first-child,.cxpPkgCell{position:sticky;left:0;z-index:1;background:var(--dsw-alias-bg-layer-1)}
+.cxpTable thead th:first-child{z-index:3;background:var(--dsw-alias-bg-layer-2)}
+.cxpTable tbody tr:hover .cxpPkgCell{background:var(--dsw-alias-bg-layer-2)}
+.cxpGroupRow td{left:0}
+
+/* 行内操作只在悬停/聚焦时露头，但键盘 Tab 到就可见 */
+.cxpHideBtn,.cxpEditBtn{opacity:0}
+.cxpPkgCell:hover .cxpHideBtn,.cxpPkgCell:hover .cxpEditBtn,
+.cxpHideBtn:focus-visible,.cxpEditBtn:focus-visible{opacity:.55}
+.cxpHideBtn:hover,.cxpEditBtn:hover{opacity:1}
+
+/* 单元格按下反馈 + 处理中转圈 */
+.cxpCell{transition:background .15s ease,color .15s ease,border-color .15s ease,opacity .15s ease,transform .12s ease}
+.cxpCell:active:not(:disabled){transform:scale(.96)}
+.cxpSpin{width:8px;height:8px;border-radius:50%;border:1.5px solid currentColor;border-right-color:transparent;flex:none;animation:cxpSpin .7s linear infinite}
+@keyframes cxpSpin{to{transform:rotate(360deg)}}
+
+/* 分组箭头旋转而非换图标 */
+.cxpChevron{display:inline-flex;transition:transform .18s ease}
+.cxpChevron.open{transform:rotate(90deg)}
+
+/* 骨架屏：结构撑住版式，1.4s 扫一轮 */
+@keyframes cxpShimmer{from{background-position:100% 0}to{background-position:-100% 0}}
+.cxpSkelBar{display:block;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--dsw-alias-bg-layer-2) 8%,var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-layer-2)) 16%,var(--dsw-alias-bg-layer-2) 8%);background-size:400% 100%;animation:cxpShimmer 1.4s ease-in-out infinite}
+.cxpSkelTable td{height:44px}
+.cxpSkelTable .cxpSkelBar{height:12px;width:26px;border-radius:999px}
+.cxpSkelTable td:first-child .cxpSkelBar{width:64%;border-radius:5px}
+
+/* 空状态 / 错误态 */
+.cxpEmpty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:48px 24px;text-align:center;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
+.cxpEmptyIcon{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));opacity:.6}
+.cxpEmptyText{max-width:420px}
+.cxpEmptyHint{font-size:11px;opacity:.8}
+
+/* 通知浮层：不挤占底栏布局 */
+.cxp{position:relative}
+.cxpToast{position:absolute;right:28px;bottom:52px;z-index:5;animation:cxpToastIn .16s ease-out both;box-shadow:0 6px 20px rgba(0,0,0,.12);backdrop-filter:blur(6px)}
+@keyframes cxpToastIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* 搜索框清除键 */
+.cxpSearch{position:relative;flex:1 1 200px;min-width:160px;display:flex}
+.cxpSearch .cxpInput{padding-right:26px;width:100%}
+.cxpSearch .cxpClear{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;border:none;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;border-radius:4px;opacity:.7}
+.cxpSearch .cxpClear:hover{opacity:1;background:var(--dsw-alias-bg-layer-2)}
+.cxpNoteCount{font-size:10px;line-height:16px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));flex:none;font-variant-numeric:tabular-nums;align-self:center}
+.cxpNoteHint{font-size:10px;line-height:16px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));flex:none;align-self:center;white-space:nowrap;opacity:.85}
+.cxpNoteEdit{flex-wrap:wrap}
+.cxpNoteEdit .cxpNoteText{flex:1 0 100%}
+.cxpToolbar{position:relative}
+.cxpBtn:active:not(:disabled){transform:scale(.97)}
+.cxpBtn{transition:background .15s ease,color .15s ease,border-color .15s ease,opacity .15s ease,transform .12s ease}
+
+@media (prefers-reduced-motion:reduce){
+  .cxpSkelBar,.cxpSpin{animation:none}
+  .cxpToast{animation:none}
+  .cxpChevron,.cxpCell,.cxpBtn{transition:none}
+}
 `
 
     const t = (key, arg) => {
@@ -416,6 +483,8 @@ window.__ModuleLoader__.load({
     // 备注里的图片：![alt](url) 或裸图片链接，拆成文本 + 图片列表，
     // 文本继续走省略号/展开逻辑，图片单独渲染缩略图。
     // ponytail: 只看 http(s) + 图片后缀，不做完整 markdown；要富文本再换 parser。
+    const NOTE_MAX = 1000 // 与 index.js 的 NOTE_MAX 保持一致
+
     function parseNote(raw) {
       const images = []
       const text = String(raw || '')
@@ -451,6 +520,8 @@ window.__ModuleLoader__.load({
       const [editingPkg, setEditingPkg] = useState('')
       const [draft, setDraft] = useState('')
       const [savingNote, setSavingNote] = useState(false)
+      const cancelledRef = useRef(false)
+      const savingRef = useRef(false)
       const [showHidden, setShowHidden] = useState(false)
       const [expandedPkg, setExpandedPkg] = useState('')
       const [newGroupName, setNewGroupName] = useState('')
@@ -618,17 +689,23 @@ window.__ModuleLoader__.load({
       }, [shown, groupOf])
 
       const startEdit = (pkg) => {
+        cancelledRef.current = false
         setEditingPkg(pkg)
         setDraft(notes[pkg] || '')
       }
 
+      // 原地编辑：Enter/blur 保存、Esc 取消。Esc 先置 cancelledRef 再收起编辑框，
+      // 否则失焦的 blur 会把刚取消的内容又存回去。savingNote 期间不重入。
       const cancelEdit = () => {
+        cancelledRef.current = true
         setEditingPkg('')
         setDraft('')
         setSavingNote(false)
       }
 
       const saveNote = (pkg) => {
+        if (savingRef.current || cancelledRef.current) return
+        savingRef.current = true
         setSavingNote(true)
         fetch(ROUTE + 'note', {
           method: 'POST',
@@ -645,7 +722,10 @@ window.__ModuleLoader__.load({
             } else showToast(t('failed'), 'err')
           })
           .catch((error) => showToast(String(error && error.message || error), 'err'))
-          .finally(() => setSavingNote(false))
+          .finally(() => {
+            savingRef.current = false
+            setSavingNote(false)
+          })
       }
 
       const toggle = useCallback(
@@ -918,7 +998,28 @@ window.__ModuleLoader__.load({
       )
 
       if (state.status === 'loading' && state.data === null) {
-        return h('div', { className: 'cxp' }, head, h('div', { className: 'cxpMsg' }, t('loading')))
+        // 骨架屏：结构与真实表格一致（首列包名 + N 个 profile 列），加载完直接换上内容。
+        return h(
+          'div',
+          { className: 'cxp' },
+          head,
+          h(
+            'div',
+            { className: 'cxpBody' },
+            h(
+              'table',
+              { className: 'cxpTable cxpSkelTable', 'aria-busy': 'true', 'aria-label': t('loading') },
+              h('tbody', null,
+                [0, 1, 2, 3, 4].map((r) =>
+                  h('tr', { key: r },
+                    h('td', { className: 'cxpPkgCell' }, h('span', { className: 'cxpSkelBar' })),
+                    [0, 1, 2].map((c) => h('td', { key: c, className: 'cxpCol' }, h('span', { className: 'cxpSkelBar' }))),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        )
       }
       if (state.status === 'error') {
         return h(
@@ -927,14 +1028,17 @@ window.__ModuleLoader__.load({
           head,
           h(
             'div',
-            { className: 'cxpMsg' },
-            h('span', { className: 'cxpErr' }, state.error),
-            h('div', null, h('button', { className: 'cxpBtn', type: 'button', onClick: load }, t('retry'))),
+            { className: 'cxpEmpty' },
+            h('span', { className: 'cxpEmptyIcon' }, h(XIcon, { size: 26 })),
+            h('span', { className: 'cxpEmptyText cxpErr' }, state.error),
+            h('button', { className: 'cxpBtn cxpPrimary', type: 'button', onClick: load }, t('retry')),
           ),
         )
       }
       if (profiles.length === 0) {
-        return h('div', { className: 'cxp' }, head, h('div', { className: 'cxpMsg' }, t('noProfiles')))
+        return h('div', { className: 'cxp' }, head, h('div', { className: 'cxpEmpty' },
+          h('span', { className: 'cxpEmptyIcon' }, h(GridIcon, { size: 28 })),
+          h('span', { className: 'cxpEmptyText' }, t('noProfiles'))))
       }
 
       const colCount = profiles.length + 1
@@ -974,7 +1078,7 @@ window.__ModuleLoader__.load({
                 disabled: working,
                 onClick: () => toggle(profile.name, pkg, cellKind),
               },
-              h('span', { className: 'cxpDot' }),
+              working ? h('span', { className: 'cxpSpin' }) : h('span', { className: 'cxpDot' }),
               label,
             ),
           )
@@ -986,10 +1090,11 @@ window.__ModuleLoader__.load({
               h('textarea', {
                 className: 'cxpNoteText',
                 rows: 2,
-                maxLength: 1000,
+                maxLength: NOTE_MAX,
                 autoFocus: true,
                 spellCheck: false,
                 value: draft,
+                onFocus: (event) => event.target.select(),
                 onChange: (event) => setDraft(event.target.value),
                 onKeyDown: (event) => {
                   if (event.key === 'Enter' && !event.shiftKey) {
@@ -1000,9 +1105,13 @@ window.__ModuleLoader__.load({
                     cancelEdit()
                   }
                 },
+                onBlur: () => {
+                  // 失焦即保存（原地编辑约定）；Esc 已经先把 cancelledRef 置位，不会被这里覆盖。
+                  saveNote(pkg)
+                },
               }),
-              h('button', { className: 'cxpNoteBtn', type: 'button', onClick: () => saveNote(pkg), disabled: savingNote }, t('save')),
-              h('button', { className: 'cxpNoteBtn', type: 'button', onClick: cancelEdit, disabled: savingNote }, t('cancel')),
+              h('span', { className: 'cxpNoteCount', 'aria-hidden': 'true' }, draft.length + '/' + NOTE_MAX),
+              h('span', { className: 'cxpNoteHint' }, t('editHint')),
             )
           : noteRaw === ''
             ? h('button', { className: 'cxpNoteEmpty', type: 'button', onClick: () => startEdit(pkg) }, t('notePlaceholder'))
@@ -1152,7 +1261,7 @@ window.__ModuleLoader__.load({
               h(
                 'span',
                 { className: 'cxpGroupActions' },
-                h('button', { className: 'cxpIconBtn', type: 'button', title: collapsed.has(gname) ? t('expand') : t('collapse'), 'aria-label': collapsed.has(gname) ? t('expand') + ': ' + gname : t('collapse') + ': ' + gname, onClick: (event) => { event.stopPropagation(); toggleCollapse(gname) } }, collapsed.has(gname) ? h(ChevronRightIcon, { size: 12 }) : h(ChevronDownIcon, { size: 12 })),
+                h('button', { className: 'cxpIconBtn', type: 'button', title: collapsed.has(gname) ? t('expand') : t('collapse'), 'aria-expanded': !collapsed.has(gname), 'aria-label': collapsed.has(gname) ? t('expand') + ': ' + gname : t('collapse') + ': ' + gname, onClick: (event) => { event.stopPropagation(); toggleCollapse(gname) } }, h('span', { className: 'cxpChevron' + (collapsed.has(gname) ? '' : ' open') }, h(ChevronRightIcon, { size: 12 }))),
                 h('button', { className: 'cxpIconBtn', type: 'button', title: t('moveUp'), 'aria-label': t('moveUp') + ': ' + gname, disabled: gi === 0, onClick: (event) => { event.stopPropagation(); moveGroup(gname, -1) } }, h(ArrowUpIcon, { size: 12 })),
                 h('button', { className: 'cxpIconBtn', type: 'button', title: t('moveDown'), 'aria-label': t('moveDown') + ': ' + gname, disabled: gi === groups.length - 1, onClick: (event) => { event.stopPropagation(); moveGroup(gname, 1) } }, h(ArrowDownIcon, { size: 12 })),
                 h('button', { className: 'cxpIconBtn', type: 'button', title: t('rename'), 'aria-label': t('rename') + ': ' + gname, onClick: (event) => { event.stopPropagation(); setRenamingGroup(gname); setRenameDraft(gname) } }, h(EditIcon, { size: 12 })),
@@ -1177,13 +1286,27 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'cxpToolbar' },
-          h('input', {
-            className: 'cxpInput',
-            type: 'search',
-            placeholder: t('filter'),
-            value: filter,
-            onChange: (event) => setFilter(event.target.value),
-          }),
+          h(
+            'div',
+            { className: 'cxpSearch' },
+            h('input', {
+              className: 'cxpInput',
+              type: 'search',
+              placeholder: t('filter'),
+              'aria-label': t('filter'),
+              value: filter,
+              onChange: (event) => setFilter(event.target.value),
+              onKeyDown: (event) => {
+                if (event.key === 'Escape' && filter !== '') {
+                  event.preventDefault()
+                  setFilter('')
+                }
+              },
+            }),
+            filter === ''
+              ? null
+              : h('button', { className: 'cxpClear', type: 'button', title: t('clearFilter'), 'aria-label': t('clearFilter'), onClick: () => setFilter('') }, h(XIcon, { size: 11 })),
+          ),
           addingGroup
             ? h(
                 'div',
@@ -1237,11 +1360,15 @@ window.__ModuleLoader__.load({
           toast ? h('span', { className: 'cxpToast ' + toastKind, role: toastKind === 'err' ? 'alert' : 'status', 'aria-live': toastKind === 'err' ? 'assertive' : 'polite' }, toast) : null,
           h('span', { className: 'cxpFootCount', 'aria-live': 'polite' }, t('shownCount', shown.length, packages.length)),
         ),
-        h(
-          'div',
-          { className: 'cxpBody', ref: bodyRef },
-          shown.length === 0
-            ? h('div', { className: 'cxpMsg' }, t('empty'))
+          h(
+            'div',
+            { className: 'cxpBody', ref: bodyRef },
+            shown.length === 0
+            ? h('div', { className: 'cxpEmpty' },
+                h('span', { className: 'cxpEmptyIcon' }, h(GridIcon, { size: 28 })),
+                h('span', { className: 'cxpEmptyText' }, t('emptyFiltered')),
+                h('span', { className: 'cxpEmptyText cxpEmptyHint' }, t('emptyHint')),
+                filter === '' ? null : h('button', { className: 'cxpBtn cxpSecondary', type: 'button', onClick: () => setFilter('') }, t('clearFilter')))
             : h(
                 'table',
                 { className: 'cxpTable' },
