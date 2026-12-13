@@ -37,13 +37,14 @@ const mod = capturedFactory((name) => (name === 'react' ? ReactStub : {}))
 const injectCalls = []
 const slotCalls = []
 let registeredDict = null
+let registeredMain = null
 const ctx = {
   effect: (fn) => { fn(); return () => {} },
   locale: { register: (ns, dict) => { registeredDict = dict } },
   inject: (deps, cb) => { injectCalls.push([deps, cb]) },
   slots: {
     inject: (name, cb) => { slotCalls.push(name); cb(); return {} },
-    register: () => () => {},
+    register: (meta, Comp) => { if (meta.name === 'main') registeredMain = Comp; return () => {} },
   },
 }
 
@@ -86,3 +87,50 @@ assert.deepEqual(pn(''), { text: '', images: [] })
 assert.deepEqual(pn(undefined), { text: '', images: [] })
 assert.deepEqual(pn('a.png 不是链接'), { text: 'a.png 不是链接', images: [] }, '无协议不误判')
 console.log('✓ parseNote: 图片/裸链/纯文本/空/误判 全验')
+
+// 渲染冒烟：把 MatrixPage 按 ready 态跑一遍，抓「文字里混进 undefined」这类
+// 纯函数测不出来、但一上界面就露馅的错（例如 t() 少转发参数导致「显示 1 / undefined」）。
+const readyData = {
+  home: 'D:/Data/.dsh',
+  profiles: [
+    { name: 'work', root: 'p1', bundles: ['dshmarket'], deps: { dshmarket: 'link:x' }, installed: { dshmarket: true } },
+    { name: 'Study', root: 'p2', bundles: [], deps: {}, installed: {} },
+  ],
+  meta: { dshmarket: { repo: 'https://github.com/acme/dshmarket', homepage: '', version: '1.2.3', versionKind: 'link' } },
+  notes: { dshmarket: '看这个 ![图](https://e.com/a.png)' },
+  hidden: ['gone-pkg'],
+  groups: [{ name: '组A', packages: [] }],
+}
+
+function renderWithReady() {
+  let calls = 0
+  const ReactStub2 = {
+    createElement: (...a) => a,
+    useCallback: (fn) => fn,
+    useEffect: () => {},
+    useMemo: (fn) => fn(),
+    useRef: (v) => ({ current: v }),
+    useState: (v) => {
+      calls += 1
+      return [calls === 1 ? { status: 'ready', data: readyData, error: '' } : v, () => {}]
+    },
+  }
+  const m = capturedFactory((name) => (name === 'react' ? ReactStub2 : {}))
+  const c2 = {
+    effect: (fn) => { fn(); return () => {} },
+    locale: { register: () => {} },
+    slots: { inject: (name, cb) => { cb(); return {} }, register: (meta, Comp) => { if (meta.name === 'main') registeredMain = Comp; return () => {} } },
+  }
+  const g = m.apply(c2)
+  let x = g.next()
+  while (!x.done) x = g.next()
+  assert.ok(registeredMain, 'main 组件已登记')
+  return JSON.stringify(registeredMain())
+}
+
+const html = renderWithReady()
+assert.ok(!html.includes('undefined'), '渲染结果不含 undefined（t() 多参转发回归）')
+assert.ok(html.includes('显示 1 / 1'), '底栏显示 1 / 1，不是 undefined')
+assert.ok(html.includes('https://github.com/acme/dshmarket'), '包名链接指向 GitHub')
+assert.ok(html.includes('cxpNoteShots') && html.includes('https://e.com/a.png'), '备注图片渲染成缩略图')
+console.log('✓ render: ready 态渲染无 undefined，链接/备注图/计数都在')

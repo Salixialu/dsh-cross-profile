@@ -323,11 +323,11 @@ window.__ModuleLoader__.load({
 }
 `
 
-    const t = (key, arg) => {
+    const t = (key, ...args) => {
       const lang = (typeof navigator !== 'undefined' && navigator.language || '').toLowerCase()
       const pack = lang.startsWith('zh') ? DICT.zh : DICT.en
       let v = pack[key] !== undefined ? pack[key] : (DICT.zh[key] !== undefined ? DICT.zh[key] : key)
-      if (typeof v === 'function') return arg === undefined ? v() : v(arg)
+      if (typeof v === 'function') return v(...args)
       return v
     }
 
