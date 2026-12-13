@@ -248,7 +248,6 @@ window.__ModuleLoader__.load({
 .cxpCell:hover{filter:brightness(1.08)}
 .cxpCell:disabled{opacity:.5;cursor:default;filter:none}
 .cxpDot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
-.cxpMsg{display:flex;flex-direction:column;gap:10px;padding:18px;font-size:12px;color:var(--dsw-alias-label-secondary)}
 .cxpErr{color:var(--dsw-alias-state-error-primary)}
 .cxpFoot{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);margin:0;display:flex;align-items:center;gap:8px}
 .cxpFootCount{margin-left:auto;flex:none;font-variant-numeric:tabular-nums}
@@ -1366,8 +1365,8 @@ window.__ModuleLoader__.load({
             shown.length === 0
             ? h('div', { className: 'cxpEmpty' },
                 h('span', { className: 'cxpEmptyIcon' }, h(GridIcon, { size: 28 })),
-                h('span', { className: 'cxpEmptyText' }, t('emptyFiltered')),
-                h('span', { className: 'cxpEmptyText cxpEmptyHint' }, t('emptyHint')),
+                h('span', { className: 'cxpEmptyText' }, filter === '' ? t('empty') : t('emptyFiltered')),
+                filter === '' ? null : h('span', { className: 'cxpEmptyText cxpEmptyHint' }, t('emptyHint')),
                 filter === '' ? null : h('button', { className: 'cxpBtn cxpSecondary', type: 'button', onClick: () => setFilter('') }, t('clearFilter')))
             : h(
                 'table',
