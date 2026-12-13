@@ -28,14 +28,11 @@ window.__ModuleLoader__.load({
         'package': '插件包',
         'loading': '读取 profile…',
         'empty': '没有可显示的插件。',
-        'all': '全部',
         'on': '启用',
         'off': '未挂载',
         'none': '未安装',
         'busy': '处理中…',
         'retry': '重试',
-        'countOn': '启用',
-        'countOff': '未挂载',
         'hintOn': '点击卸载（改 bundles，不删包）',
         'hintOff': '点击挂载到该 profile',
         'hintNone': '点击安装并挂载到该 profile',
@@ -51,7 +48,6 @@ window.__ModuleLoader__.load({
         'notePlaceholder': '添加备注…（可贴图片链接）',
         'save': '保存',
         'cancel': '取消',
-        'noteMax': '最多 1000 字（含图片链接）',
         'countBundle': (n) => n + ' 个包',
         'hide': '屏蔽',
         'showHidden': '显示已屏蔽',
@@ -59,7 +55,6 @@ window.__ModuleLoader__.load({
         'group': '分组',
         'ungrouped': '未分组',
         'newGroup': '新建分组',
-        'groupName': '分组名',
         'rename': '重命名',
         'deleteGroup': '删除分组',
         'moveUp': '上移',
@@ -74,12 +69,10 @@ window.__ModuleLoader__.load({
         'upgrading': '检查中…',
         'outdated': '可升级',
         'current': '最新',
-        'unknown': '未知',
         'versionCol': '版本',
         'upgradePkg': '升级所有装了它的 profile',
         'confirmInstall': '确认安装?',
         'confirmUpgrade': (n) => '确认升级 ' + n + ' 个 profile?',
-        'installing': '安装中…',
         'toastOk': '完成',
         'shownCount': (a, b) => '显示 ' + a + ' / ' + b,
         'clearFilter': '清空筛选',
@@ -104,14 +97,11 @@ window.__ModuleLoader__.load({
         'package': 'Package',
         'loading': 'Reading profiles…',
         'empty': 'No plugins to show.',
-        'all': 'All',
         'on': 'Mounted',
         'off': 'Installed',
         'none': 'Missing',
         'busy': 'Working…',
         'retry': 'Retry',
-        'countOn': 'mounted',
-        'countOff': 'installed',
         'hintOn': 'Click to unmount (edits bundles, keeps the package)',
         'hintOff': 'Click to mount into this profile',
         'hintNone': 'Click to install and mount into this profile',
@@ -127,7 +117,6 @@ window.__ModuleLoader__.load({
         'notePlaceholder': 'Add note… (image links ok)',
         'save': 'Save',
         'cancel': 'Cancel',
-        'noteMax': '1000 chars max (links count)',
         'countBundle': (n) => n + ' bundles',
         'hide': 'Hide',
         'showHidden': 'Show hidden',
@@ -135,7 +124,6 @@ window.__ModuleLoader__.load({
         'group': 'Group',
         'ungrouped': 'Ungrouped',
         'newGroup': 'New group',
-        'groupName': 'Group name',
         'rename': 'Rename',
         'deleteGroup': 'Delete group',
         'moveUp': 'Move up',
@@ -143,19 +131,17 @@ window.__ModuleLoader__.load({
         'expand': 'Expand',
         'collapse': 'Collapse',
         'groupPlaceholder': 'Group name…',
-      'repo': 'View on GitHub',
+        'repo': 'View on GitHub',
         'autoGroup': 'Auto-group',
         'checkVersions': 'Check updates',
         'noUpgradable': 'No third-party packages to check',
         'upgrading': 'Checking…',
         'outdated': 'Outdated',
         'current': 'Latest',
-        'unknown': 'Unknown',
         'versionCol': 'Version',
         'upgradePkg': 'Upgrade all profiles that have it',
         'confirmInstall': 'Confirm install?',
         'confirmUpgrade': (n) => 'Upgrade ' + n + ' profiles?',
-        'installing': 'Installing…',
         'toastOk': 'Done',
         'shownCount': (a, b) => a + ' / ' + b + ' shown',
         'clearFilter': 'Clear filter',
@@ -274,6 +260,8 @@ window.__ModuleLoader__.load({
 .cxpPkgCell:hover .cxpHideBtn,.cxpPkgCell:hover .cxpEditBtn,
 .cxpHideBtn:focus-visible,.cxpEditBtn:focus-visible{opacity:.55}
 .cxpHideBtn:hover,.cxpEditBtn:hover{opacity:1}
+/* 触屏没有 hover，行内按钮必须常驻，否则永远按不到 */
+@media (hover:none){.cxpHideBtn,.cxpEditBtn{opacity:.55}}
 
 /* 单元格按下反馈 + 处理中转圈 */
 .cxpCell{transition:background .15s ease,color .15s ease,border-color .15s ease,opacity .15s ease,transform .12s ease}
@@ -458,6 +446,21 @@ window.__ModuleLoader__.load({
         'svg',
         { width: edge, height: edge, viewBox: '0 0 16 16', fill: 'none', 'stroke': 'currentColor', 'aria-hidden': true },
         h('path', { d: 'M4 4l8 8M12 4l-8 8', 'stroke-width': 1.6, 'stroke-linecap': 'round' }),
+      )
+    }
+
+    function RefreshIcon({ size }) {
+      const edge = size || 13
+      return h(
+        'svg',
+        { width: edge, height: edge, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
+        h('path', {
+          d: 'M13 8a5 5 0 1 1-1.55-3.6M13 2.6V6H9.6',
+          stroke: 'currentColor',
+          'stroke-width': 1.5,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+        }),
       )
     }
 
@@ -993,7 +996,9 @@ window.__ModuleLoader__.load({
         ),
         h(
           'button',
-          { className: 'cxpBtn cxpPrimary', type: 'button', onClick: load, disabled: state.status === 'loading' },
+          // 次级样式：整页只留「检查更新」一个主按钮，刷新是日常操作不该抢焦点。
+          { className: 'cxpBtn cxpSecondary', type: 'button', onClick: load, disabled: state.status === 'loading', title: t('refresh') },
+          state.status === 'loading' && state.data ? h('span', { className: 'cxpSpin' }) : h(RefreshIcon, { size: 13 }),
           t('refresh'),
         ),
       )
