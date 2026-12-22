@@ -4,7 +4,30 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "Cross-profile plugin matrix for DeepSeek Harness: see every profile's installed and mounted plugins in one grid and mount, unmount, or fill them in place.",
+  "author": "Salixialu",
+  "description": "Cross-profile plugin matrix for DeepSeek Harness: compare, mount, sync, and manage plugins across all profiles in one Linear-style grid, with AI comparison and profile management.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "plugin-manager",
+    "profiles",
+    "matrix"
+  ],
+  "homepage": "https://github.com/Salixialu/dsh-cross-profile#readme",
+  "bugs": {
+    "url": "https://github.com/Salixialu/dsh-cross-profile/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Salixialu/dsh-cross-profile.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node test.mjs && node test-client.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -16,6 +39,9 @@
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
+    "README.md",
+    "LICENSE",
+    "SECURITY.md",
     "docs",
     "icon.svg"
   ],

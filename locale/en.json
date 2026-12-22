@@ -1,29 +1,9 @@
 {
   "meta": {
     "title": "Cross-profile plugins",
-    "description": "One grid for every DSH profile: see which packages each profile installs and mounts, then mount, unmount, or install a missing package into a profile without leaving the panel.",
+    "description": "Manage plugin pairing across every DSH profile in a clean Linear-inspired matrix: group and drag plugins, star favorites, read plugin docs inside DSH, multi-select for AI comparison, sync or uninstall across profiles, and create/clone/label/delete profiles.",
     "detail": "docs/DETAIL.md"
   },
   "label": "Cross-profile plugins",
-  "title": "Cross-profile plugin matrix",
-  "desc": "See what each profile installs and mounts, then mount or fill packages in place.",
-  "refresh": "Refresh",
-  "filter": "Filter packages…",
-  "package": "Package",
-  "loading": "Reading profiles…",
-  "empty": "No plugins to show.",
-  "all": "All",
-  "on": "Mounted",
-  "off": "Installed",
-  "none": "Missing",
-  "busy": "Working…",
-  "retry": "Retry",
-  "countOn": "mounted",
-  "countOff": "installed",
-  "hintOn": "Click to unmount (edits bundles, keeps the package)",
-  "hintOff": "Click to mount into this profile",
-  "hintNone": "Click to install and mount into this profile",
-  "restart": "Changes land in the target profile package.json and apply after that profile restarts; quitting a running one overwrites them.",
-  "failed": "Failed",
-  "noProfiles": "No profile directory found."
+  "title": "Cross-profile plugins"
 }

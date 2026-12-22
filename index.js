@@ -1,18 +1,21 @@
 /**
- * @local/dsh-cross-profile — 跨 profile 插件矩阵（宿主半体）。
+ * @local/dsh-cross-profile — 跨 profile 插件搭配管理（宿主半体）。
  *
- * 只做两件事：
- *   1. 读 `$DSH_HOME/profiles/<name>/package.json`，得到每个 profile 装了哪些包、
- *      挂载了哪些（`dsh.profile.bundles`）；
- *   2. 改同一个文件的 bundles 数组 —— 挂载 / 卸载。纯 JSON 读写，不起 pnpm、不走网络。
- *
- * 「补齐」是唯一的外呼：`dsh plugin --profile <n> add <pkg>@<ver>`，把某个包装进
- * 缺它的 profile。CLI 不在 PATH 时如实报错，不假装成功。
+ * 只管「存在与搭配」，不管版本更新：
+ *   - state:      读取所有 profile 的 package.json（deps / bundles / installed）、运行中 profile 与用户配置
+ *   - mount:      修改目标 profile 的 dsh.profile.bundles（纯 JSON 读写 + .bak）
+ *   - fill:       调用 `dsh plugin --profile <n> add <spec>` 装入并启用
+ *   - uninstall:  调用 `dsh plugin --profile <n> remove <pkg>` 彻底卸载（保护基础包）
+ *   - detail:     本地直读插件 package.json / locale / README / DETAIL.md
+ *   - favorite:   收藏「好用」插件
+ *   - groups:     分组配置（支持拖拽与批量调整）
+ *   - note/hide:  保留备注与屏蔽兼容
+ *   - profile:    新建 / 克隆 / 用途备注 / 安全删除（禁删当前运行 profile）
+ *   - ai-compare: 多选插件后调用宿主 ctx.llm 生成对比选型建议
  */
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { createRequire } from 'node:module'
+import { dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { spawn } from 'node:child_process'
 
 export const name = 'cross-profile'
@@ -21,8 +24,8 @@ export const inject = []
 const ROUTE_PREFIX = '/api/dsh-cross-profile/'
 const PROFILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const PKG_RE = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/
-const VERSION_RE = /^[A-Za-z0-9.^~<>=*+-]+$/
-/** 卸掉这几行 profile 就起不来了，拒绝卸载。 */
+const VERSION_RE = /^[A-Za-z0-9.^~<>=*+:/_-]+$/
+/** 卸掉或删除这几行 profile 就起不来了，拒绝卸载。 */
 const PROTECTED = new Set([
   '@deepseek-ai/dsh-base',
   '@deepseek-ai/dsh-web-app',
@@ -30,10 +33,18 @@ const PROTECTED = new Set([
 ])
 const PROFILE_SKIP = new Set(['node_modules'])
 const MAX_BODY = 256 * 1024
-// 备注里要放图片链接，300 字塞不下两张，放宽到 1000。
 const NOTE_MAX = 1000
-/** 官方 bundle 随 DSH 发行，住在 npm 全局安装目录而不是 profile node_modules。 */
-const OFFICIAL_NODE_MODULES = join(
+const LABEL_MAX = 60
+const ASSET_TYPES = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+}
+const MAX_ASSET_BYTES = 5 * 1024 * 1024
+const OFFICIAL_NODE_MODULES = process.env.DSH_OFFICIAL_NODE_MODULES || join(
   process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'),
   'npm', 'node_modules', '@deepseek-ai', 'dsh', 'node_modules', '@deepseek-ai',
 )
@@ -44,19 +55,31 @@ const dshHome = () => process.env.DSH_HOME || join(homedir(), '.dsh')
 const profilesRoot = () => join(dshHome(), 'profiles')
 const profileDir = (n) => join(profilesRoot(), n)
 const manifestPath = (n) => join(profileDir(n), 'package.json')
-/** 用户配置（备注 / 屏蔽 / 分组）存 $DSH_HOME 顶层，与 profiles 平级，不碰任何 profile 的托管块。 */
 const configPath = () => join(dshHome(), 'cross-profile.json')
-/** 旧版只有备注的扁平文件，读到即迁移。 */
 const legacyNotesPath = () => join(dshHome(), 'cross-profile-notes.json')
+const runningProfileName = () => (process.env.DSH_PROFILE || '').trim()
 
 /* ------------------------------ 读 ------------------------------ */
 
-function readManifest(n) {
+function readJsonSafe(file) {
   try {
-    return JSON.parse(readFileSync(manifestPath(n), 'utf8'))
+    return JSON.parse(readFileSync(file, 'utf8'))
   } catch {
     return null
   }
+}
+
+function readTextSafe(file, maxLen = 6000) {
+  try {
+    const text = readFileSync(file, 'utf8').trim()
+    return text.length > maxLen ? text.slice(0, maxLen) + '\n…' : text
+  } catch {
+    return ''
+  }
+}
+
+function readManifest(n) {
+  return readJsonSafe(manifestPath(n))
 }
 
 function bundlesOf(m) {
@@ -70,17 +93,16 @@ function depsOf(m) {
   return Object.fromEntries(Object.entries(deps).map(([k, v]) => [k, String(v)]))
 }
 
-/* ------------------------------ 元数据 ------------------------------ */
+/* ------------------------------ 元数据 & 详情 ------------------------------ */
 
-const require = createRequire(import.meta.url)
+const metaCache = new Map()
+let baselineCache = null
 
-/** `git+https://…git` / `git://…` / `git@…:x/y.git` → `https://github.com/x/y`，其余原样。 */
 function normalizeRepo(value) {
   if (typeof value === 'object' && value !== null) value = value.url
   if (typeof value !== 'string') return undefined
   let s = value.trim()
   if (s === '') return undefined
-  // scp 式 git@host:owner/repo.git
   s = s.replace(/^git@([^:]+):/, 'https://$1/')
   s = s.replace(/^git\+/, '')
   s = s.replace(/^git:\/\//, 'https://')
@@ -89,12 +111,11 @@ function normalizeRepo(value) {
     const u = new URL(s)
     if (u.protocol === 'http:' || u.protocol === 'https:') return u.href.replace(/#.*$/, '')
   } catch {
-    /* 不是 URL，不当作 repo */
+    /* 非法 URL */
   }
   return undefined
 }
 
-/** 版本规范化：非 semver 前缀 → 可读标签；semver range 原样。 */
 function normalizeVersion(v) {
   if (typeof v !== 'string' || v === '') return { version: v || '', versionKind: 'semver' }
   if (v.startsWith('link:')) return { version: v, versionKind: 'link' }
@@ -105,58 +126,205 @@ function normalizeVersion(v) {
   return { version: v, versionKind: 'semver' }
 }
 
-/**
- * 用 require.resolve + 显式 paths 覆盖三类包：官方 bundle（安装目录）、第三方包
- * （profile node_modules 及 hoist 到 profiles/node_modules 的位置）、
- * link:/github:/file: 引用（符号链接解析到真实目录）。只读。
- */
-function readMeta(pkg, paths, spec) {
-  try {
-    const file = require.resolve(pkg + '/package.json', { paths })
-    return JSON.parse(readFileSync(file, 'utf8'))
-  } catch {
-    // link:/file: 引用的包可能用 exports 遮住 package.json，直接读本地目录。
-    if (typeof spec === 'string' && (spec.startsWith('link:') || spec.startsWith('file:'))) {
-      const target = spec.slice(spec.startsWith('file:') ? 5 : 5)
-      try {
-        return JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'))
-      } catch {
-        return null
-      }
-    }
-    return null
+function resolvePackageDir(pkg, paths, spec) {
+  if (typeof spec === 'string' && (spec.startsWith('link:') || spec.startsWith('file:'))) {
+    const target = spec.slice(5)
+    if (existsSync(join(target, 'package.json'))) return target
   }
+  if (pkg.startsWith('@deepseek-ai/')) {
+    const offRoot = process.env.DSH_OFFICIAL_NODE_MODULES || OFFICIAL_NODE_MODULES
+    const offDir = join(offRoot, pkg.slice('@deepseek-ai/'.length))
+    if (existsSync(join(offDir, 'package.json'))) return offDir
+  }
+  for (const root of paths) {
+    const candidate = join(root, ...pkg.split('/'))
+    if (existsSync(join(candidate, 'package.json'))) return candidate
+  }
+  return null
+}
+
+function readMeta(pkg, paths, spec) {
+  const dir = resolvePackageDir(pkg, paths, spec)
+  return dir ? readJsonSafe(join(dir, 'package.json')) : null
 }
 
 function metaOf(pkg, spec, paths) {
-  const pj = readMeta(pkg, paths, spec)
+  const ck = `${dshHome()}|${pkg}|${spec || ''}`
+  if (metaCache.has(ck)) return metaCache.get(ck)
+  const dir = resolvePackageDir(pkg, paths, spec)
+  const pj = dir ? readJsonSafe(join(dir, 'package.json')) : null
+  const zh = dir ? readJsonSafe(join(dir, 'locale', 'zh.json')) : null
+  const needEn = dir && !(zh?.meta?.description && zh?.meta?.title)
+  const en = needEn ? readJsonSafe(join(dir, 'locale', 'en.json')) : null
   const author = typeof pj?.author === 'string'
     ? pj.author
     : typeof pj?.author === 'object' && pj.author !== null && typeof pj.author.name === 'string'
       ? pj.author.name
       : null
   const repo = normalizeRepo(pj?.repository) ?? normalizeRepo(pj?.homepage)
-  const nv = normalizeVersion(spec) // dep 规范串决定 link/github/file/workspace 标签
-  const real = typeof pj?.version === 'string' ? pj.version : ''
-  const version = nv.versionKind === 'semver' ? (real || spec) : spec
-  return {
-    description: typeof pj?.description === 'string' ? pj.description : null,
+  const nv = normalizeVersion(spec)
+  const description = (typeof zh?.meta?.description === 'string' && zh.meta.description)
+    || (typeof en?.meta?.description === 'string' && en.meta.description)
+    || (typeof pj?.description === 'string' ? pj.description : null)
+  const title = (typeof zh?.meta?.title === 'string' && zh.meta.title)
+    || (typeof en?.meta?.title === 'string' && en.meta.title)
+    || null
+  const result = {
+    title,
+    description,
     author,
     homepage: typeof pj?.homepage === 'string' ? pj.homepage : null,
     repo: repo ?? null,
-    version,
     versionKind: nv.versionKind,
-    real,
+  }
+  metaCache.set(ck, result)
+  return result
+}
+
+function packageRootsAndSpec(pkg) {
+  const data = listProfiles()
+  const names = (data.profiles || []).map((p) => p.name)
+  let spec = ''
+  for (const p of data.profiles || []) {
+    if (p.deps && typeof p.deps[pkg] === 'string') { spec = p.deps[pkg]; break }
+  }
+  const roots = [
+    profilesRoot() + '/node_modules',
+    OFFICIAL_NODE_MODULES,
+    ...names.map((n) => profileDir(n) + '/node_modules'),
+  ]
+  return { roots, spec }
+}
+
+function assetUrl(pkg, relPath) {
+  return ROUTE_PREFIX + 'asset?pkg=' + encodeURIComponent(pkg) + '&file=' + encodeURIComponent(relPath.replace(/\\/g, '/'))
+}
+
+function resolveLocalImage(pkgDir, mdRelPath, rawSrc) {
+  if (typeof rawSrc !== 'string') return null
+  const clean = rawSrc.trim().replace(/^<|>$/g, '').split(/[?#]/)[0]
+  if (!clean || /^(?:https?:|data:|mailto:|javascript:)/i.test(clean)) return null
+  const ext = extname(clean).toLowerCase()
+  if (!ASSET_TYPES[ext]) return null
+  const baseDir = mdRelPath ? dirname(join(pkgDir, mdRelPath)) : pkgDir
+  const abs = resolve(baseDir, clean)
+  const pkgRoot = resolve(pkgDir)
+  if (!abs.startsWith(pkgRoot + sep) || !existsSync(abs)) return null
+  return relative(pkgRoot, abs).replace(/\\/g, '/')
+}
+
+function cleanReadmeContent(raw, pkg, pkgDir, mdRelPath, imageSet) {
+  let s = String(raw || '').replace(/\r\n/g, '\n')
+  // 移除 HTML 注释、徽章图片与导航栏
+  s = s.replace(/<!--[\s\S]*?-->/g, '')
+  s = s.replace(/<p\s+align=["'](?:right|center)["'][^>]*>([\s\S]*?)<\/p>/gi, (full, inner) => {
+    // 保留含本地预览图的段落用于提取图片，其余纯导航/徽章段落直接清理
+    if (/<img\b/i.test(inner) && !/(?:shields\.io|star-history|\/badge\b|\/api\/badge)/i.test(inner)) return inner
+    if ((inner.match(/<a\b/gi) || []).length >= 2 && inner.includes('·') && !/[。！？]/.test(inner)) return ''
+    const plain = inner.replace(/<[^>]+>/g, '').replace(/[·|\s]+/g, ' ').trim()
+    if (!plain || /^(?:(?:English|简体中文|中文|文档索引|更新日志|问题反馈|安装|工作原理|Changelog|Issues|Docs)\s*)+$/i.test(plain)) return ''
+    return inner
+  })
+  s = s.replace(/<a[^>]*>\s*<img[^>]*(?:shields\.io|star-history|\/badge\b|\/api\/badge)[^>]*>\s*<\/a>/gi, '')
+  s = s.replace(/<img[^>]*(?:shields\.io|star-history|\/badge\b|\/api\/badge)[^>]*>/gi, '')
+  s = s.replace(/\[!\[[^\]]*\]\([^)]*(?:shields\.io|star-history|\/badge\b|\/api\/badge)[^)]*\)\]\([^)]*\)/gi, '')
+  s = s.replace(/!\[[^\]]*\]\([^)]*(?:shields\.io|star-history|\/badge\b|\/api\/badge)[^)]*\)/gi, '')
+  // 收集并转换 <img src="...">
+  s = s.replace(/<img\s+[^>]*src=["']([^"']+)["'][^>]*>/gi, (full, src) => {
+    const altM = /alt=["']([^"']*)["']/i.exec(full)
+    const alt = altM ? altM[1] : ''
+    const rel = resolveLocalImage(pkgDir, mdRelPath, src)
+    if (rel) {
+      if (!imageSet.has(rel)) imageSet.set(rel, alt)
+      return `\n![${alt}](${assetUrl(pkg, rel)})\n`
+    }
+    return ''
+  })
+  // 转换 Markdown 本地图片语法为安全本地资产链接
+  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (full, alt, src) => {
+    const rel = resolveLocalImage(pkgDir, mdRelPath, src)
+    if (rel) {
+      if (!imageSet.has(rel)) imageSet.set(rel, alt)
+      return `![${alt}](${assetUrl(pkg, rel)})`
+    }
+    return /^https?:\/\//i.test(src) ? '' : full
+  })
+  // 常见 HTML 标签转干净 Markdown
+  s = s.replace(/<h1[^>]*>([\s\S]*?)<\/h1>/gi, '')
+  s = s.replace(/<h2[^>]*>([\s\S]*?)<\/h2>/gi, '\n## $1\n')
+  s = s.replace(/<h3[^>]*>([\s\S]*?)<\/h3>/gi, '\n### $1\n')
+  s = s.replace(/<h4[^>]*>([\s\S]*?)<\/h4>/gi, '\n### $1\n')
+  s = s.replace(/<(?:strong|b)[^>]*>([\s\S]*?)<\/(?:strong|b)>/gi, '**$1**')
+  s = s.replace(/<(?:em|i)[^>]*>([\s\S]*?)<\/(?:em|i)>/gi, '$1')
+  s = s.replace(/<code[^>]*>([\s\S]*?)<\/code>/gi, '`$1`')
+  s = s.replace(/<a[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_, href, label) => {
+    const txt = label.replace(/<[^>]+>/g, '').trim()
+    if (!txt || /^https?:/i.test(href) === false) return txt
+    return `[${txt}](${href})`
+  })
+  s = s.replace(/<br\s*\/?>/gi, '\n')
+  // 剥离剩余任意 HTML 标签，绝不向前端泄露裸标签
+  s = s.replace(/<\/?(?:p|div|center|span|picture|source|details|summary|table|thead|tbody|tr|th|td|ul|ol|li|blockquote|hr)[^>]*>/gi, '\n')
+  s = s.replace(/<[^>]+>/g, '')
+  // 移除残留纯语言切换行（如 [English](README.en.md) ·）
+  s = s.replace(/^[·\s]*(?:\[?(?:English|简体中文|中文)\]?(?:\([^)]+\))?[·\s]*)+$/gm, '')
+  s = s.replace(/\n{3,}/g, '\n\n').trim()
+  return s
+}
+
+function detailOf(pkg) {
+  const { roots, spec } = packageRootsAndSpec(pkg)
+  const dir = resolvePackageDir(pkg, roots, spec)
+  const pj = dir ? readJsonSafe(join(dir, 'package.json')) : null
+  const zh = dir ? readJsonSafe(join(dir, 'locale', 'zh.json')) : null
+  const en = dir ? readJsonSafe(join(dir, 'locale', 'en.json')) : null
+  const meta = metaOf(pkg, spec, roots)
+  const capabilities = Array.isArray(pj?.dsh?.capabilities) ? pj.dsh.capabilities.filter((x) => typeof x === 'string') : []
+  const imageSet = new Map()
+  let icon = ''
+  let readme = ''
+
+  if (dir) {
+    for (const ic of [pj?.dsh?.icon, 'icon.svg', 'icon.png']) {
+      if (typeof ic === 'string' && ic && existsSync(join(dir, ic))) {
+        const ext = extname(ic).toLowerCase()
+        if (ASSET_TYPES[ext]) { icon = assetUrl(pkg, ic); break }
+      }
+    }
+    // 先扫 detail 文档的预览图（docs/DETAIL.zh.md / docs/DETAIL.md）
+    for (const rel of [zh?.meta?.detail, en?.meta?.detail, 'docs/DETAIL.zh.md', 'docs/DETAIL.md']) {
+      if (typeof rel !== 'string' || !rel) continue
+      const raw = readTextSafe(join(dir, rel), 4000)
+      if (raw) cleanReadmeContent(raw, pkg, dir, rel, imageSet)
+    }
+    const candidates = [
+      'README.zh.md',
+      'README.md',
+      'readme.md',
+    ].filter((x) => typeof x === 'string' && x !== '')
+    for (const rel of candidates) {
+      const content = readTextSafe(join(dir, rel), 10000)
+      if (content) {
+        readme = cleanReadmeContent(content, pkg, dir, rel, imageSet)
+        break
+      }
+    }
+  }
+  return {
+    pkg,
+    title: meta.title || pkg,
+    description: meta.description || '',
+    author: meta.author || '',
+    icon,
+    images: [...imageSet.entries()].map(([rel, alt]) => ({ url: assetUrl(pkg, rel), alt })),
+    repo: meta.repo || '',
+    homepage: meta.homepage || '',
+    capabilities,
+    readme,
+    found: Boolean(dir),
   }
 }
 
-/**
- * 这个包在这个 profile 里能不能被加载。
- *
- * `@deepseek-ai/*` 是随 DSH 本体发行的官方 bundle，住在安装目录而不是 profile 的
- * node_modules，用文件存在性判断会把 dsh-base 误报成「未安装」并让人点一次假的
- * CLI 安装。官方包一律视为可用，第三方包查 profile 自己的 node_modules。
- */
 function present(n, pkg) {
   if (pkg.startsWith('@deepseek-ai/')) return true
   try {
@@ -195,7 +363,6 @@ function listProfiles() {
     .map((e) => e.name)
     .sort((a, b) => a.localeCompare(b))
   const profiles = names.map(snapshot).filter((p) => p !== null)
-  // 跨 profile 去重后每个包只查一次 meta（同名包描述/作者基本一致）。
   const pkgSpecs = new Map()
   for (const p of profiles) {
     for (const [pkg, spec] of Object.entries(p.deps)) {
@@ -205,7 +372,6 @@ function listProfiles() {
       if (!pkgSpecs.has(pkg)) pkgSpecs.set(pkg, p.deps[pkg] ?? '')
     }
   }
-  // 解析根：所有 profile 的 node_modules + hoist 顶层 + 官方安装目录。
   const roots = [
     profilesRoot() + '/node_modules',
     OFFICIAL_NODE_MODULES,
@@ -214,16 +380,55 @@ function listProfiles() {
   const meta = {}
   for (const [pkg, spec] of pkgSpecs) meta[pkg] = metaOf(pkg, spec, roots)
   const cfg = readConfig()
-  return { profiles, home: profilesRoot(), meta, notes: cfg.notes, hidden: cfg.hidden, groups: cfg.groups }
+  return {
+    profiles,
+    home: profilesRoot(),
+    runningProfile: runningProfileName(),
+    meta,
+    notes: cfg.notes,
+    hidden: cfg.hidden,
+    groups: cfg.groups,
+    favorites: cfg.favorites,
+    profileLabels: cfg.profileLabels,
+  }
 }
 
-/* ------------------------------ 备注 ------------------------------ */
+function officialBundles() {
+  const officialRoot = process.env.DSH_OFFICIAL_NODE_MODULES || OFFICIAL_NODE_MODULES
+  if (baselineCache && baselineCache.root === officialRoot) return baselineCache.out
+  const out = {}
+  let entries
+  try {
+    entries = readdirSync(officialRoot, { withFileTypes: true })
+  } catch {
+    return out
+  }
+  for (const entry of entries) {
+    if ((!entry.isDirectory() && !entry.isSymbolicLink()) || entry.name.startsWith('.')) continue
+    const pkgName = '@deepseek-ai/' + entry.name
+    if (!PKG_RE.test(pkgName)) continue
+    try {
+      const pj = JSON.parse(readFileSync(join(officialRoot, entry.name, 'package.json'), 'utf8'))
+      if (!pj || !pj.dsh || !pj.dsh.bundle) continue
+      out[pkgName] = { version: typeof pj.version === 'string' ? pj.version : '' }
+    } catch {
+      /* 跳过损坏项 */
+    }
+  }
+  baselineCache = { root: officialRoot, out }
+  return out
+}
+
+function stateWithBaseline() {
+  return { ...listProfiles(), baseline: officialBundles() }
+}
+
+/* ------------------------------ 用户配置 ------------------------------ */
 
 function defaultConfig() {
-  return { notes: {}, hidden: [], groups: [] }
+  return { notes: {}, hidden: [], groups: [], favorites: [], profileLabels: {} }
 }
 
-/** 只保留合法字段；损坏/缺失一律回默认值。 */
 function sanitizeConfig(raw) {
   const cfg = defaultConfig()
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return cfg
@@ -244,6 +449,16 @@ function sanitizeConfig(raw) {
       }))
       .filter((g) => g.name !== '')
   }
+  if (Array.isArray(raw.favorites)) {
+    cfg.favorites = [...new Set(raw.favorites.filter((p) => typeof p === 'string' && p !== ''))]
+  }
+  if (raw.profileLabels && typeof raw.profileLabels === 'object' && !Array.isArray(raw.profileLabels)) {
+    for (const [k, v] of Object.entries(raw.profileLabels)) {
+      if (PROFILE_RE.test(k) && typeof v === 'string' && v.trim() !== '') {
+        cfg.profileLabels[k] = v.trim().slice(0, LABEL_MAX)
+      }
+    }
+  }
   return cfg
 }
 
@@ -256,7 +471,6 @@ function readConfig() {
       return defaultConfig()
     }
   }
-  // 迁移旧扁平备注文件。
   const legacy = legacyNotesPath()
   if (existsSync(legacy)) {
     try {
@@ -266,12 +480,12 @@ function readConfig() {
         for (const [k, v] of Object.entries(raw)) {
           if (typeof v === 'string' && v !== '') notes[k] = v
         }
-        const cfg = { notes, hidden: [], groups: [] }
+        const cfg = { ...defaultConfig(), notes }
         writeFileSync(path, JSON.stringify(cfg, null, 2) + '\n')
         return cfg
       }
     } catch {
-      /* 旧文件坏就忽略 */
+      /* 忽略坏文件 */
     }
   }
   return defaultConfig()
@@ -284,16 +498,16 @@ function backupConfigOnce() {
 }
 
 function writeConfig(cfg) {
+  mkdirSync(dshHome(), { recursive: true })
   backupConfigOnce()
   writeFileSync(configPath(), JSON.stringify(cfg, null, 2) + '\n')
-  // ponytail: 单文件写、最后写赢；两个会话并发改会互相覆盖，量大了再上 per-pkg 锁。
+  // ponytail: 单文件写、最后写赢；并发量大了再上 per-pkg 锁。
 }
 
 function readNotes() {
   return readConfig().notes
 }
 
-/** text 去首尾空白后为空 → 删 key；否则写 key。写盘按最后写赢。 */
 function setNote(pkg, text) {
   const cfg = readConfig()
   const clean = typeof text === 'string' ? text.trim() : ''
@@ -302,9 +516,8 @@ function setNote(pkg, text) {
   writeConfig(cfg)
 }
 
-/* ------------------------------ 写 ------------------------------ */
+/* ------------------------------ 写操作 ------------------------------ */
 
-/** 一次性备份：已存在就不动，永远只有一份 .bak，不按时间戳堆积。 */
 function backupOnce(n) {
   const src = manifestPath(n)
   const bak = src + '.bak'
@@ -327,7 +540,6 @@ function setMounted(n, pkg, mounted) {
   writeFileSync(manifestPath(n), JSON.stringify(m, null, 2) + '\n')
 }
 
-/** 跑一条命令，收回输出。超时 / 找不到命令都当失败返回，不抛。 */
 function runLine(line, cwd, timeoutMs) {
   return new Promise((resolve) => {
     let out = ''
@@ -346,19 +558,11 @@ function runLine(line, cwd, timeoutMs) {
       return
     }
     const timer = setTimeout(() => {
-      try {
-        child.kill()
-      } catch {
-        /* 已退出 */
-      }
+      try { child.kill() } catch { /* 已退出 */ }
       finish(false, '超时 ' + Math.round(timeoutMs / 1000) + 's，已中止')
     }, timeoutMs)
-    child.stdout.on('data', (d) => {
-      out += String(d)
-    })
-    child.stderr.on('data', (d) => {
-      out += String(d)
-    })
+    child.stdout.on('data', (d) => { out += String(d) })
+    child.stderr.on('data', (d) => { out += String(d) })
     child.on('error', (error) => finish(false, String(error.message || error)))
     child.on('close', (code) => {
       finish(code === 0, out.trim().slice(-600) || 'exit ' + code)
@@ -366,81 +570,105 @@ function runLine(line, cwd, timeoutMs) {
   })
 }
 
-/* ------------------------------ 版本对比（market） ------------------------------ */
+/* ------------------------------ AI 对比 ------------------------------ */
 
-const DEFAULT_REGISTRY = 'https://registry.npmjs.org'
-
-/** 要问哪个 registry：env 优先，其次 ~/.npmrc 的 registry=，最后 npmjs.org。 */
-function registryUrl() {
-  const env = process.env.npm_config_registry || process.env.NPM_CONFIG_REGISTRY
-  if (typeof env === 'string' && env.trim() !== '') return env.trim().replace(/\/+$/, '')
+async function runAiCompare(ctx, pkgs, focus) {
+  let selected = null
+  let llm = null
   try {
-    const npmrc = readFileSync(join(homedir(), '.npmrc'), 'utf8')
-    for (const line of npmrc.split(/\r?\n/)) {
-      const m = /^\s*registry\s*=\s*(\S+)/.exec(line)
-      if (m) return m[1].replace(/\/+$/, '')
+    selected = ctx?.get?.('agentDefaultModel', false)?.currentSelection?.()
+    llm = ctx?.get?.('llm', false)
+  } catch {
+    /* 宿主服务未就绪 */
+  }
+  if (!selected?.provider || !selected?.model || typeof llm?.prepareCall !== 'function') {
+    return {
+      ok: false,
+      unavailable: true,
+      error: '当前未配置默认模型或宿主 llm 服务不可用，请先在 DSH 设置中配置默认模型。',
     }
-  } catch {
-    /* 没有 .npmrc */
   }
-  return DEFAULT_REGISTRY
-}
 
-/** 拉一个包在 registry 上的 latest 版本号；离线/私有/404 一律 null，不打断整批。 */
-async function fetchLatest(reg, pkg) {
-  try {
-    const res = await fetch(`${reg}/${encodeURIComponent(pkg)}/latest`, {
-      signal: AbortSignal.timeout(10000),
-      headers: { accept: 'application/json', 'user-agent': 'dsh-cross-profile' },
+  const snap = listProfiles()
+  const details = pkgs.map((pkg) => {
+    const d = detailOf(pkg)
+    const states = (snap.profiles || []).map((pr) => {
+      const mounted = pr.bundles.includes(pkg)
+      const installed = Boolean(pr.installed?.[pkg] || (pr.deps && pkg in pr.deps))
+      return `${pr.name}:${mounted ? '已启用' : installed ? '已停用' : '未安装'}`
     })
-    if (!res.ok) return null
-    const j = await res.json()
-    return typeof j?.version === 'string' ? j.version : null
-  } catch {
-    return null
-  }
-}
+    return {
+      pkg,
+      description: d.description,
+      capabilities: d.capabilities,
+      readme: d.readme.slice(0, 1200),
+      profileStates: states,
+    }
+  })
 
-/** 只比 x.y.z 三段；非 semver 或读不到返回 null（当作不可比）。 */
-function parseSemver(v) {
-  if (typeof v !== 'string') return null
-  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v.trim())
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
-}
+  const focusHint = focus === 'code'
+    ? '侧重编程开发、仓库理解与工具效率'
+    : focus === 'light'
+      ? '侧重轻量精简、减少工具数与上下文负载'
+      : '侧重功能重叠排查与各 Profile 合理分工'
 
-function cmpSemver(a, b) {
-  const pa = parseSemver(a)
-  const pb = parseSemver(b)
-  if (!pa || !pb) return null
-  for (let i = 0; i < 3; i++) {
-    if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1
-  }
-  return 0
-}
+  const system = [
+    '你是 DeepSeek Harness (DSH) 插件选型顾问。',
+    '根据提供的插件本地说明、声明能力以及各 Profile 的当前启用状态，用简洁中文给出对比结论：',
+    '1. 核心定位与主要差异（一两句话讲清每个插件适合什么）',
+    '2. 是否存在功能重叠或冗余',
+    '3. 针对当前各个 Profile 的保留/停用建议（' + focusHint + '）。',
+    '不要编造未提供的数据，字数控制在 350 字以内，条理清晰。',
+  ].join('\n')
 
-/** 并发上限 = limit 的 map；每个 fn 的错误吞成 undefined，不拖垮整批。 */
-async function mapLimit(items, limit, fn) {
-  const out = new Array(items.length)
-  let i = 0
-  const worker = async () => {
-    while (i < items.length) {
-      const idx = i++
-      try {
-        out[idx] = await fn(items[idx])
-      } catch {
-        out[idx] = undefined
+  const own = new AbortController()
+  const timer = setTimeout(() => own.abort(), 60000)
+  try {
+    const lightweight = (controls, info) => {
+      const efforts = info?.reasoning?.efforts
+      const chosen = efforts?.find((e) => e.id === 'low') ?? efforts?.[0]
+      return chosen ? { ...controls, reasoningEffort: chosen.id } : controls
+    }
+    const prepared = await llm.prepareCall(
+      { provider: selected.provider, model: selected.model, maxTokens: 1600 },
+      own.signal,
+      lightweight,
+    )
+    if (!prepared || typeof prepared.stream !== 'function') {
+      return { ok: false, error: '模型调用初始化失败' }
+    }
+    const blocks = new Map()
+    const stream = prepared.stream({
+      ...prepared.config,
+      system,
+      messages: [{ role: 'user', content: [{ type: 'text', text: JSON.stringify({ focus: focusHint, plugins: details }) }] }],
+      tools: [],
+      signal: own.signal,
+    })
+    for await (const c of stream) {
+      if (!c) continue
+      if (c.type === 'text-delta' && typeof c.text === 'string') {
+        blocks.set(c.index ?? 0, (blocks.get(c.index ?? 0) || '') + c.text)
+      } else if (c.type === 'block-end' && c.block?.type === 'text' && typeof c.block.text === 'string') {
+        blocks.set(c.index ?? 0, c.block.text)
+      } else if (c.type === 'finish' && c.reason?.kind === 'error') {
+        throw new Error(c.reason?.failure?.code || '模型返回错误')
       }
     }
+    const analysis = [...blocks].sort(([a], [b]) => a - b).map(([, v]) => v).join('').trim()
+    if (!analysis) return { ok: false, error: '模型未返回有效文本' }
+    return { ok: true, model: selected.model, analysis }
+  } catch (error) {
+    return { ok: false, error: String(error && error.message ? error.message : error) }
+  } finally {
+    clearTimeout(timer)
   }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()))
-  return out
 }
 
 /* ------------------------------ HTTP 样板 ------------------------------ */
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 
-/** 本机回环围栏：来源是回环 + Host 指向本机 + 非跨站 + Origin（若有）与 Host 同源。 */
 function isLoopback(req) {
   const addr = req.socket && req.socket.remoteAddress
   if (typeof addr !== 'string' || !LOOPBACK.has(addr)) return false
@@ -498,80 +726,71 @@ function readJsonBody(req) {
   })
 }
 
-/** 校验一个名字，失败返回原因字符串。 */
 function badName(value, re, label) {
   if (typeof value !== 'string' || !re.test(value.trim())) return '非法' + label + ': ' + JSON.stringify(value)
   return undefined
 }
 
+function postGuard(req, res) {
+  if (!isLoopback(req)) { writeJson(res, 403, { error: '仅允许本机访问' }); return false }
+  if (req.method !== 'POST') { writeJson(res, 405, { error: '只支持 POST' }); return false }
+  return true
+}
+
 /* ------------------------------ 路由 ------------------------------ */
 
-function makeRoutes() {
+function makeRoutes(ctx) {
   return [
     {
       kind: 'exact',
-      path: ROUTE_PREFIX + 'versions',
+      path: ROUTE_PREFIX + 'asset',
       handler: async (req, res) => {
-        if (!isLoopback(req)) {
-          writeJson(res, 403, { error: '仅允许本机访问' })
-          return
+        if (!isLoopback(req)) return writeJson(res, 403, { error: '仅允许本机访问' })
+        if (req.method !== 'GET') return writeJson(res, 405, { error: '只支持 GET' })
+        let url
+        try { url = new URL(req.url || '', 'http://127.0.0.1') } catch { return writeJson(res, 400, { error: '非法 URL' }) }
+        const pkg = url.searchParams.get('pkg') || ''
+        const file = url.searchParams.get('file') || ''
+        const bad = badName(pkg, PKG_RE, '包名')
+        if (bad !== undefined || !file) return writeJson(res, 400, { error: bad || '缺少 file 参数' })
+        const ext = extname(file).toLowerCase()
+        const ctype = ASSET_TYPES[ext]
+        if (!ctype) return writeJson(res, 400, { error: '不支持的图片格式' })
+        const { roots, spec } = packageRootsAndSpec(pkg.trim())
+        const dir = resolvePackageDir(pkg.trim(), roots, spec)
+        if (!dir) return writeJson(res, 404, { error: '未找到包目录' })
+        const pkgRoot = resolve(dir)
+        const abs = resolve(pkgRoot, file)
+        if (!abs.startsWith(pkgRoot + sep) || !existsSync(abs)) {
+          return writeJson(res, 404, { error: '未找到资源文件' })
         }
-        if (req.method !== 'POST') {
-          writeJson(res, 405, { error: '只支持 POST' })
-          return
+        try {
+          const st = statSync(abs)
+          if (!st.isFile() || st.size > MAX_ASSET_BYTES) return writeJson(res, 400, { error: '文件过大' })
+          const buf = readFileSync(abs)
+          res.writeHead(200, {
+            'content-type': ctype,
+            'cache-control': 'public, max-age=300',
+            'x-content-type-options': 'nosniff',
+          })
+          res.end(buf)
+        } catch {
+          writeJson(res, 500, { error: '读取图片失败' })
         }
-        const body = await readJsonBody(req)
-        if (body === undefined) {
-          writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
-          return
-        }
-        const pkgs = Array.isArray(body.pkgs) ? body.pkgs : []
-        if (pkgs.length === 0) {
-          writeJson(res, 400, { error: 'pkgs 不能为空' })
-          return
-        }
-        if (pkgs.length > 200) {
-          writeJson(res, 400, { error: 'pkgs 最多 200 个' })
-          return
-        }
-        for (const p of pkgs) {
-          const bad = badName(p, PKG_RE, '包名')
-          if (bad !== undefined) {
-            writeJson(res, 400, { error: bad })
-            return
-          }
-        }
-        const reg = registryUrl()
-        const latest = await mapLimit(pkgs, 6, (pkg) => fetchLatest(reg, pkg))
-        const data = listProfiles()
-        const meta = data.meta || {}
-        const rows = {}
-        for (let i = 0; i < pkgs.length; i++) {
-          const pkg = pkgs[i]
-          const cur = (meta[pkg] && meta[pkg].real) || null
-          rows[pkg] = {
-            current: cur,
-            latest: latest[i] ?? null,
-            state: latest[i] && cur ? (cmpSemver(latest[i], cur) === 1 ? 'outdated' : 'current') : 'unknown',
-          }
-        }
-        writeJson(res, 200, { registry: reg, rows })
       },
     },
     {
       kind: 'exact',
       path: ROUTE_PREFIX + 'state',
       handler: async (req, res) => {
-        if (!isLoopback(req)) {
-          writeJson(res, 403, { error: '仅允许本机访问' })
-          return
-        }
-        if (req.method !== 'GET') {
-          writeJson(res, 405, { error: '只支持 GET' })
-          return
-        }
+        if (!isLoopback(req)) return writeJson(res, 403, { error: '仅允许本机访问' })
+        if (req.method !== 'GET') return writeJson(res, 405, { error: '只支持 GET' })
         try {
-          writeJson(res, 200, listProfiles())
+          if (typeof req.url === 'string' && req.url.includes('refresh=1')) {
+            metaCache.clear()
+            baselineCache = null
+          }
+          writeJson(res, 200, stateWithBaseline())
         } catch (error) {
           writeJson(res, 500, { error: String(error && error.message ? error.message : error) })
         }
@@ -581,29 +800,12 @@ function makeRoutes() {
       kind: 'exact',
       path: ROUTE_PREFIX + 'mount',
       handler: async (req, res) => {
-        if (!isLoopback(req)) {
-          writeJson(res, 403, { error: '仅允许本机访问' })
-          return
-        }
-        if (req.method !== 'POST') {
-          writeJson(res, 405, { error: '只支持 POST' })
-          return
-        }
+        if (!postGuard(req, res)) return
         const body = await readJsonBody(req)
-        if (body === undefined) {
-          writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
-          return
-        }
-        const bad =
-          badName(body.profile, PROFILE_RE, ' profile 名') || badName(body.pkg, PKG_RE, '包名')
-        if (bad !== undefined) {
-          writeJson(res, 400, { error: bad })
-          return
-        }
-        if (typeof body.mounted !== 'boolean') {
-          writeJson(res, 400, { error: 'mounted 必须是布尔值' })
-          return
-        }
+        if (body === undefined) return writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
+        const bad = badName(body.profile, PROFILE_RE, ' profile 名') || badName(body.pkg, PKG_RE, '包名')
+        if (bad !== undefined) return writeJson(res, 400, { error: bad })
+        if (typeof body.mounted !== 'boolean') return writeJson(res, 400, { error: 'mounted 必须是布尔值' })
         try {
           setMounted(body.profile.trim(), body.pkg.trim(), body.mounted)
           writeJson(res, 200, { ok: true, profile: snapshot(body.profile.trim()) })
@@ -616,87 +818,118 @@ function makeRoutes() {
       kind: 'exact',
       path: ROUTE_PREFIX + 'fill',
       handler: async (req, res) => {
-        if (!isLoopback(req)) {
-          writeJson(res, 403, { error: '仅允许本机访问' })
-          return
-        }
-        if (req.method !== 'POST') {
-          writeJson(res, 405, { error: '只支持 POST' })
-          return
-        }
+        if (!postGuard(req, res)) return
         const body = await readJsonBody(req)
-        if (body === undefined) {
-          writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
-          return
-        }
+        if (body === undefined) return writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
         const bad =
           badName(body.pkg, PKG_RE, '包名') ||
-          (body.version === undefined ? undefined : badName(body.version, VERSION_RE, '版本号'))
-        if (bad !== undefined) {
-          writeJson(res, 400, { error: bad })
-          return
-        }
+          (body.version === undefined ? undefined : badName(body.version, VERSION_RE, '安装源'))
+        if (bad !== undefined) return writeJson(res, 400, { error: bad })
         const targets = Array.isArray(body.profiles) ? body.profiles : []
-        if (targets.length === 0) {
-          writeJson(res, 400, { error: 'profiles 不能为空' })
-          return
-        }
+        if (targets.length === 0) return writeJson(res, 400, { error: 'profiles 不能为空' })
         for (const t of targets) {
           const nameBad = badName(t, PROFILE_RE, ' profile 名')
-          if (nameBad !== undefined) {
-            writeJson(res, 400, { error: nameBad })
-            return
-          }
+          if (nameBad !== undefined) return writeJson(res, 400, { error: nameBad })
         }
         const pkg = body.pkg.trim()
-        const spec = body.version === undefined ? pkg : pkg + '@' + body.version
+        const spec = body.version === undefined ? pkg : (String(body.version).includes(':') ? String(body.version) : pkg + '@' + body.version)
         const results = []
         for (const profile of targets) {
           if (!existsSync(manifestPath(profile))) {
             results.push({ profile, ok: false, message: 'profile 不存在' })
             continue
           }
-          const outcome = await runLine(
-            'dsh plugin --profile ' + profile + ' add ' + spec,
-            profileDir(profile),
-            180000,
-          )
+          const outcome = await runLine('dsh plugin --profile ' + profile + ' add ' + spec, profileDir(profile), 180000)
           results.push({ profile, ...outcome })
         }
-        writeJson(res, 200, { ok: results.every((r) => r.ok), results, state: listProfiles() })
+        metaCache.clear()
+        writeJson(res, 200, { ok: results.every((r) => r.ok), results, state: stateWithBaseline() })
+      },
+    },
+    {
+      kind: 'exact',
+      path: ROUTE_PREFIX + 'uninstall',
+      handler: async (req, res) => {
+        if (!postGuard(req, res)) return
+        const body = await readJsonBody(req)
+        if (body === undefined) return writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
+        const bad = badName(body.pkg, PKG_RE, '包名')
+        if (bad !== undefined) return writeJson(res, 400, { error: bad })
+        const pkg = body.pkg.trim()
+        if (PROTECTED.has(pkg)) return writeJson(res, 400, { error: 'dsh 自带的基础包不允许卸载: ' + pkg })
+        const targets = Array.isArray(body.profiles) ? body.profiles : []
+        if (targets.length === 0) return writeJson(res, 400, { error: 'profiles 不能为空' })
+        for (const t of targets) {
+          const nameBad = badName(t, PROFILE_RE, ' profile 名')
+          if (nameBad !== undefined) return writeJson(res, 400, { error: nameBad })
+        }
+        const results = []
+        for (const profile of targets) {
+          if (!existsSync(manifestPath(profile))) {
+            results.push({ profile, ok: false, message: 'profile 不存在' })
+            continue
+          }
+          // 先确保从 bundles 摘除，再跑 CLI remove 清理依赖与包
+          try { setMounted(profile, pkg, false) } catch { /* 若未在 bundles 则忽略 */ }
+          const outcome = await runLine('dsh plugin --profile ' + profile + ' remove ' + pkg, profileDir(profile), 180000)
+          results.push({ profile, ...outcome })
+        }
+        metaCache.clear()
+        writeJson(res, 200, { ok: results.every((r) => r.ok), results, state: stateWithBaseline() })
+      },
+    },
+    {
+      kind: 'exact',
+      path: ROUTE_PREFIX + 'detail',
+      handler: async (req, res) => {
+        if (!postGuard(req, res)) return
+        const body = await readJsonBody(req)
+        if (body === undefined) return writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
+        const bad = badName(body.pkg, PKG_RE, '包名')
+        if (bad !== undefined) return writeJson(res, 400, { error: bad })
+        try {
+          writeJson(res, 200, detailOf(body.pkg.trim()))
+        } catch (error) {
+          writeJson(res, 500, { error: String(error && error.message ? error.message : error) })
+        }
+      },
+    },
+    {
+      kind: 'exact',
+      path: ROUTE_PREFIX + 'favorite',
+      handler: async (req, res) => {
+        if (!postGuard(req, res)) return
+        const body = await readJsonBody(req)
+        if (body === undefined) return writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
+        const bad = badName(body.pkg, PKG_RE, '包名')
+        if (bad !== undefined) return writeJson(res, 400, { error: bad })
+        if (typeof body.favorite !== 'boolean') return writeJson(res, 400, { error: 'favorite 必须是布尔值' })
+        try {
+          const cfg = readConfig()
+          const pkg = body.pkg.trim()
+          const set = new Set(cfg.favorites)
+          if (body.favorite) set.add(pkg)
+          else set.delete(pkg)
+          cfg.favorites = [...set]
+          writeConfig(cfg)
+          writeJson(res, 200, { ok: true, favorites: cfg.favorites })
+        } catch (error) {
+          writeJson(res, 400, { error: String(error && error.message ? error.message : error) })
+        }
       },
     },
     {
       kind: 'exact',
       path: ROUTE_PREFIX + 'note',
       handler: async (req, res) => {
-        if (!isLoopback(req)) {
-          writeJson(res, 403, { error: '仅允许本机访问' })
-          return
-        }
-        if (req.method !== 'POST') {
-          writeJson(res, 405, { error: '只支持 POST' })
-          return
-        }
+        if (!postGuard(req, res)) return
         const body = await readJsonBody(req)
-        if (body === undefined) {
-          writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
-          return
-        }
+        if (body === undefined) return writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
         const bad = badName(body.pkg, PKG_RE, '包名')
-        if (bad !== undefined) {
-          writeJson(res, 400, { error: bad })
-          return
-        }
-        if (body.text !== undefined && typeof body.text !== 'string') {
-          writeJson(res, 400, { error: 'text 必须是字符串' })
-          return
-        }
+        if (bad !== undefined) return writeJson(res, 400, { error: bad })
+        if (body.text !== undefined && typeof body.text !== 'string') return writeJson(res, 400, { error: 'text 必须是字符串' })
         const text = body.text === undefined ? '' : body.text
-        if (text.length > NOTE_MAX) {
-          writeJson(res, 400, { error: '备注最多 ' + NOTE_MAX + ' 字（含图片链接）' })
-          return
-        }
+        if (text.length > NOTE_MAX) return writeJson(res, 400, { error: '备注最多 ' + NOTE_MAX + ' 字' })
         try {
           setNote(body.pkg.trim(), text)
           writeJson(res, 200, { ok: true, notes: readNotes() })
@@ -709,28 +942,12 @@ function makeRoutes() {
       kind: 'exact',
       path: ROUTE_PREFIX + 'hide',
       handler: async (req, res) => {
-        if (!isLoopback(req)) {
-          writeJson(res, 403, { error: '仅允许本机访问' })
-          return
-        }
-        if (req.method !== 'POST') {
-          writeJson(res, 405, { error: '只支持 POST' })
-          return
-        }
+        if (!postGuard(req, res)) return
         const body = await readJsonBody(req)
-        if (body === undefined) {
-          writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
-          return
-        }
+        if (body === undefined) return writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
         const bad = badName(body.pkg, PKG_RE, '包名')
-        if (bad !== undefined) {
-          writeJson(res, 400, { error: bad })
-          return
-        }
-        if (typeof body.hidden !== 'boolean') {
-          writeJson(res, 400, { error: 'hidden 必须是布尔值' })
-          return
-        }
+        if (bad !== undefined) return writeJson(res, 400, { error: bad })
+        if (typeof body.hidden !== 'boolean') return writeJson(res, 400, { error: 'hidden 必须是布尔值' })
         try {
           const cfg = readConfig()
           const pkg = body.pkg.trim()
@@ -749,54 +966,26 @@ function makeRoutes() {
       kind: 'exact',
       path: ROUTE_PREFIX + 'groups',
       handler: async (req, res) => {
-        if (!isLoopback(req)) {
-          writeJson(res, 403, { error: '仅允许本机访问' })
-          return
-        }
-        if (req.method !== 'POST') {
-          writeJson(res, 405, { error: '只支持 POST' })
-          return
-        }
+        if (!postGuard(req, res)) return
         const body = await readJsonBody(req)
-        if (body === undefined) {
-          writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
-          return
-        }
-        if (!Array.isArray(body.groups)) {
-          writeJson(res, 400, { error: 'groups 必须是数组' })
-          return
-        }
+        if (body === undefined) return writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
+        if (!Array.isArray(body.groups)) return writeJson(res, 400, { error: 'groups 必须是数组' })
         const groups = []
         const seen = new Set()
         for (const g of body.groups) {
-          if (g === null || typeof g !== 'object' || Array.isArray(g)) {
-            writeJson(res, 400, { error: '分组必须是对象' })
-            return
-          }
-          const name = typeof g.name === 'string' ? g.name.trim() : ''
-          if (name === '' || name.length > 40) {
-            writeJson(res, 400, { error: '分组名须为 1-40 字' })
-            return
-          }
-          if (seen.has(name)) {
-            writeJson(res, 400, { error: '分组名重复: ' + name })
-            return
-          }
-          seen.add(name)
-          if (!Array.isArray(g.packages)) {
-            writeJson(res, 400, { error: '分组 packages 必须是数组' })
-            return
-          }
+          if (g === null || typeof g !== 'object' || Array.isArray(g)) return writeJson(res, 400, { error: '分组必须是对象' })
+          const grpName = typeof g.name === 'string' ? g.name.trim() : ''
+          if (grpName === '' || grpName.length > 40) return writeJson(res, 400, { error: '分组名须为 1-40 字' })
+          if (seen.has(grpName)) return writeJson(res, 400, { error: '分组名重复: ' + grpName })
+          seen.add(grpName)
+          if (!Array.isArray(g.packages)) return writeJson(res, 400, { error: '分组 packages 必须是数组' })
           const packages = []
           for (const p of g.packages) {
             const bad = badName(p, PKG_RE, '包名')
-            if (bad !== undefined) {
-              writeJson(res, 400, { error: bad })
-              return
-            }
+            if (bad !== undefined) return writeJson(res, 400, { error: bad })
             packages.push(String(p).trim())
           }
-          groups.push({ name, packages })
+          groups.push({ name: grpName, packages })
         }
         try {
           const cfg = readConfig()
@@ -808,13 +997,114 @@ function makeRoutes() {
         }
       },
     },
+    {
+      kind: 'exact',
+      path: ROUTE_PREFIX + 'profile',
+      handler: async (req, res) => {
+        if (!postGuard(req, res)) return
+        const body = await readJsonBody(req)
+        if (body === undefined) return writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
+        const action = body.action
+        if (!['create', 'rename', 'delete'].includes(action)) {
+          return writeJson(res, 400, { error: 'action 必须是 create / rename / delete' })
+        }
+        const bad = badName(body.name, PROFILE_RE, ' profile 名')
+        if (bad !== undefined) return writeJson(res, 400, { error: bad })
+        const target = body.name.trim()
+
+        if (action === 'create') {
+          if (existsSync(profileDir(target))) return writeJson(res, 400, { error: 'Profile 已存在: ' + target })
+          let deps = {}
+          let bundles = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']
+          let extraDsh = {}
+          const baseName = typeof body.base === 'string' ? body.base.trim() : ''
+          if (baseName && baseName !== '__template') {
+            const baseBad = badName(baseName, PROFILE_RE, '源 profile 名')
+            if (baseBad !== undefined) return writeJson(res, 400, { error: baseBad })
+            const baseManifest = readManifest(baseName)
+            if (baseManifest === null) return writeJson(res, 400, { error: '源 profile 不存在: ' + baseName })
+            deps = depsOf(baseManifest)
+            bundles = bundlesOf(baseManifest)
+            if (baseManifest.dsh && typeof baseManifest.dsh === 'object') {
+              const { profile: _p, ...rest } = baseManifest.dsh
+              extraDsh = rest
+            }
+          }
+          mkdirSync(profileDir(target), { recursive: true })
+          writeFileSync(manifestPath(target), JSON.stringify({
+            name: 'dsh-profile-' + target,
+            private: true,
+            dependencies: deps,
+            dsh: { ...extraDsh, profile: { bundles } },
+          }, null, 2) + '\n')
+
+          let installOutcome = { ok: true, message: '' }
+          if (Object.keys(deps).length > 0) {
+            installOutcome = await runLine('dsh plugin --profile ' + target + ' install', profileDir(target), 180000)
+          }
+          const label = typeof body.label === 'string' ? body.label.trim().slice(0, LABEL_MAX) : ''
+          if (label) {
+            const cfg = readConfig()
+            cfg.profileLabels[target] = label
+            writeConfig(cfg)
+          }
+          return writeJson(res, 200, {
+            ok: installOutcome.ok,
+            warning: installOutcome.ok ? '' : installOutcome.message,
+            state: stateWithBaseline(),
+          })
+        }
+
+        if (action === 'rename') {
+          if (!existsSync(manifestPath(target))) return writeJson(res, 400, { error: 'profile 不存在: ' + target })
+          if (body.label !== undefined && typeof body.label !== 'string') {
+            return writeJson(res, 400, { error: 'label 必须是字符串' })
+          }
+          const cfg = readConfig()
+          const clean = (body.label || '').trim().slice(0, LABEL_MAX)
+          if (clean === '') delete cfg.profileLabels[target]
+          else cfg.profileLabels[target] = clean
+          writeConfig(cfg)
+          return writeJson(res, 200, { ok: true, state: stateWithBaseline() })
+        }
+
+        // action === 'delete'
+        if (target === runningProfileName()) {
+          return writeJson(res, 400, { error: '当前正在运行的 Profile 不可删除: ' + target })
+        }
+        if (!existsSync(profileDir(target))) return writeJson(res, 400, { error: 'profile 不存在: ' + target })
+        rmSync(profileDir(target), { recursive: true, force: true })
+        const cfg = readConfig()
+        delete cfg.profileLabels[target]
+        writeConfig(cfg)
+        return writeJson(res, 200, { ok: true, state: stateWithBaseline() })
+      },
+    },
+    {
+      kind: 'exact',
+      path: ROUTE_PREFIX + 'ai-compare',
+      handler: async (req, res) => {
+        if (!postGuard(req, res)) return
+        const body = await readJsonBody(req)
+        if (body === undefined) return writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
+        const pkgs = Array.isArray(body.pkgs) ? body.pkgs : []
+        if (pkgs.length === 0 || pkgs.length > 12) return writeJson(res, 400, { error: '请选择 1-12 个插件进行对比' })
+        for (const p of pkgs) {
+          const bad = badName(p, PKG_RE, '包名')
+          if (bad !== undefined) return writeJson(res, 400, { error: bad })
+        }
+        const focus = typeof body.focus === 'string' ? body.focus : 'balance'
+        const result = await runAiCompare(ctx, pkgs.map((p) => p.trim()), focus)
+        writeJson(res, 200, result)
+      },
+    },
   ]
 }
 
 /* ------------------------------ 生命周期 ------------------------------ */
 
 export function apply(ctx) {
-  const routes = makeRoutes()
+  const routes = makeRoutes(ctx)
   ctx.inject(['webServer'], (webCtx) => {
     webCtx.effect(() => {
       const server = webCtx.webServer

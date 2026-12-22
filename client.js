@@ -1,11 +1,10 @@
 /**
- * @local/dsh-cross-profile — 客户端半体（左栏入口 + 主栏矩阵页）。
+ * @local/dsh-cross-profile — 跨 Profile 插件搭配（Linear 风格客户端半体）。
  *
- * 一个侧栏图标（`sidebar.panellist`，id 与主栏 key 同名），点开是一张
- * 「包 × profile」的矩阵：每格三种状态，点一下就在原地切换。
- *   启用     → 在 bundles 里且 node_modules 有   → 点击卸载
- *   未挂载   → 装了但不在 bundles            → 点击挂载
- *   未安装   → 这个 profile 没有它            → 点击补齐（装 + 挂载）
+ * 只管「存在与搭配」，不管版本更新：
+ *   - 全局矩阵：分组对比、拖拽归类、★ 好用标记、隐藏官方包、自定义选框多选 AI 对比与批量同步
+ *   - 详情抽屉：留在 DSH 内直读本地 README / 能力 / 备注与各 Profile 状态
+ *   - Profile 管理：新建 / 克隆 / 用途备注 / 引入搭配 / 安全删除（禁删运行中）
  */
 window.__ModuleLoader__.load({
   id: '@local/dsh-cross-profile',
@@ -17,1420 +16,1831 @@ window.__ModuleLoader__.load({
     const PANEL_ID = 'cross-profile'
     const ROUTE = '/api/dsh-cross-profile/'
     const NS = 'dsh-cross-profile'
+    const THEME_KEY = 'dsh-cross-profile.theme'
+    const CACHE_KEY = 'dsh-cross-profile.cache'
+    const PKG_RE = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/
+    const PROFILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
     const DICT = {
       zh: {
-        'label': '跨 profile 插件',
-        'title': '跨 profile 插件矩阵',
-        'desc': '看每个 profile 装了什么、挂了什么，就地挂载或补齐。',
-        'refresh': '刷新',
-        'filter': '筛选包名…',
-        'package': '插件包',
-        'loading': '读取 profile…',
-        'empty': '没有可显示的插件。',
-        'on': '启用',
-        'off': '未挂载',
-        'none': '未安装',
-        'busy': '处理中…',
-        'retry': '重试',
-        'hintOn': '点击卸载（改 bundles，不删包）',
-        'hintOff': '点击挂载到该 profile',
-        'hintNone': '点击安装并挂载到该 profile',
-        'restart': '改动写进目标 profile 的 package.json，重启那个 profile 后生效；它正在运行时退出会覆盖改动。',
-        'failed': '失败',
-        'noProfiles': '没找到任何 profile 目录。',
-        'link': '链接',
-        'git': 'git',
-        'file': '本地',
-        'workspace': '工作区',
-        'remote': '远程',
-        'note': '备注',
-        'notePlaceholder': '添加备注…（可贴图片链接）',
-        'save': '保存',
-        'cancel': '取消',
-        'countBundle': (n) => n + ' 个包',
-        'hide': '屏蔽',
-        'showHidden': '显示已屏蔽',
-        'hiddenBadge': '已屏蔽',
-        'group': '分组',
-        'ungrouped': '未分组',
-        'newGroup': '新建分组',
-        'rename': '重命名',
-        'deleteGroup': '删除分组',
-        'moveUp': '上移',
-        'moveDown': '下移',
-        'expand': '展开',
-        'collapse': '收起',
-        'groupPlaceholder': '输入分组名…',
-        'repo': '在 GitHub 查看',
-        'autoGroup': '智能分组',
-        'checkVersions': '检查更新',
-        'noUpgradable': '没有可检查的第三方包',
-        'upgrading': '检查中…',
-        'outdated': '可升级',
-        'current': '最新',
-        'versionCol': '版本',
-        'upgradePkg': '升级所有装了它的 profile',
-        'confirmInstall': '确认安装?',
-        'confirmUpgrade': (n) => '确认升级 ' + n + ' 个 profile?',
-        'toastOk': '完成',
-        'shownCount': (a, b) => '显示 ' + a + ' / ' + b,
-        'clearFilter': '清空筛选',
-        'emptyFiltered': '没有匹配的插件',
-        'emptyHint': '换个关键字，或清空筛选看看全部。',
-        'editHint': 'Enter 保存 · Esc 取消',
-        'gOfficialUi': '官方 UI',
-        'gOfficialExp': '官方实验',
-        'gOfficialCore': '官方核心',
-        'gSearch': '搜索与联网',
-        'gMemory': '记忆',
-        'gOffice': '办公文档',
-        'gUi': '界面',
-        'gPlugin': 'DSH 插件',
+        label: '跨 profile 插件',
+        title: '跨 Profile 插件搭配',
+        tabMatrix: '全局矩阵',
+        tabProfiles: 'Profile 管理',
+        installNew: '+ 安装插件',
+        more: '更多',
+        refresh: '刷新',
+        newGroup: '+ 新建分组',
+        showOfficial: '显示官方插件',
+        showHidden: '显示已屏蔽',
+        searchPlaceholder: '搜索插件或用途…',
+        filterAll: '全部',
+        filterFav: '好用',
+        filterDiff: '有差异',
+        hintBar: '勾选多插件可 AI 对比 · 拖动可换分组',
+        pluginCol: '插件',
+        loading: '读取 profile…',
+        retry: '重试',
+        noProfiles: '没找到任何 profile 目录。',
+        empty: '没有匹配的插件',
+        ungrouped: '未分组',
+        gOfficialUi: '官方 UI',
+        gOfficialExp: '官方实验',
+        gOfficialCore: '官方核心',
+        gSearch: '搜索与联网',
+        gMemory: '记忆与上下文',
+        gOffice: '文档与阅读',
+        gUi: '界面与布局',
+        gPlugin: '效率与工具',
+        on: '已启用',
+        off: '已停用',
+        none: '—',
+        mountHover: '+ 装入',
+        sync: '同步',
+        viewDetail: '查看插件介绍',
+        syncToProfiles: '同步到多个 Profile…',
+        moveToGroup: '移至其他分组…',
+        hidePkg: '屏蔽该插件',
+        unhidePkg: '取消屏蔽',
+        uninstallPkg: '彻底卸载（删包）…',
+        footHint: '点击插件名称在 DSH 内读介绍；绿点为当前运行 Profile，调整后需重启生效。',
+        hiddenNote: '已隐藏官方插件',
+        toastOk: '已完成',
+        failed: '失败',
+        selectedCount: (n) => '已选 ' + n,
+        aiCompareN: (n) => (n >= 2 ? 'AI 对比这 ' + n + ' 个' : 'AI 分析已选'),
+        batchSync: '同步到 Profile',
+        batchMove: '移入分组',
+        cancel: '取消',
+        close: '关闭',
+        confirm: '确定',
+        save: '保存',
+        running: '运行中',
+        createProfile: '+ 新建 / 克隆',
+        remark: '备注',
+        importPairing: '引入其他搭配…',
+        deleteProfile: '删除',
+        uninstall: '卸载',
       },
       en: {
-        'label': 'Cross-profile plugins',
-        'title': 'Cross-profile plugin matrix',
-        'desc': 'See what each profile installs and mounts, then mount or fill packages in place.',
-        'refresh': 'Refresh',
-        'filter': 'Filter packages…',
-        'package': 'Package',
-        'loading': 'Reading profiles…',
-        'empty': 'No plugins to show.',
-        'on': 'Mounted',
-        'off': 'Installed',
-        'none': 'Missing',
-        'busy': 'Working…',
-        'retry': 'Retry',
-        'hintOn': 'Click to unmount (edits bundles, keeps the package)',
-        'hintOff': 'Click to mount into this profile',
-        'hintNone': 'Click to install and mount into this profile',
-        'restart': 'Changes land in the target profile package.json and apply after that profile restarts; quitting a running one overwrites them.',
-        'failed': 'Failed',
-        'noProfiles': 'No profile directory found.',
-        'link': 'link',
-        'git': 'git',
-        'file': 'file',
-        'workspace': 'workspace',
-        'remote': 'remote',
-        'note': 'Note',
-        'notePlaceholder': 'Add note… (image links ok)',
-        'save': 'Save',
-        'cancel': 'Cancel',
-        'countBundle': (n) => n + ' bundles',
-        'hide': 'Hide',
-        'showHidden': 'Show hidden',
-        'hiddenBadge': 'Hidden',
-        'group': 'Group',
-        'ungrouped': 'Ungrouped',
-        'newGroup': 'New group',
-        'rename': 'Rename',
-        'deleteGroup': 'Delete group',
-        'moveUp': 'Move up',
-        'moveDown': 'Move down',
-        'expand': 'Expand',
-        'collapse': 'Collapse',
-        'groupPlaceholder': 'Group name…',
-        'repo': 'View on GitHub',
-        'autoGroup': 'Auto-group',
-        'checkVersions': 'Check updates',
-        'noUpgradable': 'No third-party packages to check',
-        'upgrading': 'Checking…',
-        'outdated': 'Outdated',
-        'current': 'Latest',
-        'versionCol': 'Version',
-        'upgradePkg': 'Upgrade all profiles that have it',
-        'confirmInstall': 'Confirm install?',
-        'confirmUpgrade': (n) => 'Upgrade ' + n + ' profiles?',
-        'toastOk': 'Done',
-        'shownCount': (a, b) => a + ' / ' + b + ' shown',
-        'clearFilter': 'Clear filter',
-        'emptyFiltered': 'No matching bundles',
-        'emptyHint': 'Try another keyword, or clear the filter to see everything.',
-        'editHint': 'Enter saves · Esc cancels',
-        'gOfficialUi': 'Official UI',
-        'gOfficialExp': 'Official experimental',
-        'gOfficialCore': 'Official core',
-        'gSearch': 'Search & network',
-        'gMemory': 'Memory',
-        'gOffice': 'Office docs',
-        'gUi': 'UI',
-        'gPlugin': 'DSH plugins',
+        label: 'Cross-profile plugins',
+        title: 'Cross-profile plugins',
+        tabMatrix: 'Matrix',
+        tabProfiles: 'Profiles',
+        installNew: '+ Install',
+        more: 'More',
+        refresh: 'Refresh',
+        newGroup: '+ New group',
+        showOfficial: 'Show built-in plugins',
+        showHidden: 'Show hidden',
+        searchPlaceholder: 'Search plugins…',
+        filterAll: 'All',
+        filterFav: 'Starred',
+        filterDiff: 'Diff',
+        hintBar: 'Select to compare with AI · Drag to regroup',
+        pluginCol: 'Plugin',
+        loading: 'Loading profiles…',
+        retry: 'Retry',
+        noProfiles: 'No profile directory found.',
+        empty: 'No matching plugins',
+        ungrouped: 'Ungrouped',
+        gOfficialUi: 'Built-in UI',
+        gOfficialExp: 'Built-in Experimental',
+        gOfficialCore: 'Built-in Core',
+        gSearch: 'Search & Web',
+        gMemory: 'Memory & Context',
+        gOffice: 'Docs & Reading',
+        gUi: 'UI & Layout',
+        gPlugin: 'Tools & Efficiency',
+        on: 'Enabled',
+        off: 'Disabled',
+        none: '—',
+        mountHover: '+ Install',
+        sync: 'Sync',
+        viewDetail: 'View details',
+        syncToProfiles: 'Sync to profiles…',
+        moveToGroup: 'Move to group…',
+        hidePkg: 'Hide plugin',
+        unhidePkg: 'Unhide plugin',
+        uninstallPkg: 'Uninstall completely…',
+        footHint: 'Click plugin name to read docs inside DSH; green dot indicates running profile.',
+        hiddenNote: 'Built-in hidden',
+        toastOk: 'Done',
+        failed: 'Failed',
+        selectedCount: (n) => n + ' selected',
+        aiCompareN: (n) => (n >= 2 ? 'AI Compare (' + n + ')' : 'AI Analyze'),
+        batchSync: 'Sync to profiles',
+        batchMove: 'Move group',
+        cancel: 'Cancel',
+        close: 'Close',
+        confirm: 'Confirm',
+        save: 'Save',
+        running: 'Running',
+        createProfile: '+ New / Clone',
+        remark: 'Label',
+        importPairing: 'Import pairing…',
+        deleteProfile: 'Delete',
+        uninstall: 'Uninstall',
       },
     }
 
     const CSS = `
-.cxp{display:flex;flex-direction:column;gap:16px;padding:24px 28px;height:100%;box-sizing:border-box;overflow:hidden;color:var(--dsw-alias-label-primary)}
-.cxpHead{display:flex;align-items:flex-start;gap:12px}
-.cxpHeadText{flex:1;min-width:0}
-.cxpTitle{margin:0;font-size:16px;font-weight:600;line-height:24px}
-.cxpDesc{margin:2px 0 0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
-.cxpBtn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-primary);font-size:12px;cursor:pointer;transition:background .15s ease,color .15s ease,border-color .15s ease,opacity .15s ease}
-.cxpBtn:hover{background:var(--dsw-alias-bg-layer-2)}
-.cxpBtn:disabled{opacity:.45;cursor:default}
-.cxpToolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.cxpInput{flex:1 1 200px;min-width:160px;height:30px;padding:0 10px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:12px;outline:none}
-.cxpInput:focus{border-color:var(--dsw-alias-brand-primary)}
-.cxpBody{flex:1;min-height:0;overflow:auto;border:1px solid var(--dsw-alias-border-l1);border-radius:16px;background:var(--dsw-alias-bg-layer-1)}
-.cxpTable{border-collapse:separate;border-spacing:0;width:100%;font-size:12px}
-.cxpTable th,.cxpTable td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--dsw-alias-border-l1);white-space:nowrap}
-.cxpTable thead th{position:sticky;top:0;z-index:2;background:var(--dsw-alias-bg-layer-2);font-weight:600;font-size:11px;color:var(--dsw-alias-label-secondary)}
-.cxpTable tbody tr:last-child td{border-bottom:none}
-.cxpTable tbody tr:hover td{background:var(--dsw-alias-bg-layer-2);transition:background .15s ease}
-.cxpPkgCell{max-width:340px;min-width:180px}
-.cxpPkgLine{display:flex;align-items:center;gap:6px}
-.cxpPkgName{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--dsw-alias-label-primary);text-decoration:none}
-.cxpPkgName[href]:hover{text-decoration:underline;color:var(--dsw-alias-brand-primary)}
-.cxpOutdated{color:var(--dsw-alias-text-warning,var(--dsw-alias-brand-warning));font-weight:600}
-.cxpUpgradeBtn{cursor:pointer;background:none;border:none;padding:0}
-.cxpUpgradeBtn:hover{text-decoration:underline}
-.cxpCurrent{color:var(--dsw-alias-text-success,var(--dsw-alias-brand-success))}
-.cxpUnknown{color:var(--dsw-alias-label-secondary)}
-.cxpPkgNote{display:block;max-width:340px;width:100%;text-align:left;padding:0;border:none;background:transparent;font:inherit;font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;cursor:pointer}
-.cxpPkgNote:hover{color:var(--dsw-alias-label-primary)}
-.cxpPkgNote.cxpExpanded{white-space:normal;overflow:visible;text-overflow:clip;cursor:pointer}
-.cxpNoteEmpty{visibility:hidden;display:block;padding:0;border:none;background:transparent;font:inherit;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));opacity:.7;margin-top:2px;cursor:text;height:16px}
-.cxpPkgCell:hover .cxpNoteEmpty{visibility:visible}
-.cxpNoteShots{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;max-width:340px}
-.cxpNoteShot{display:block;width:56px;height:56px;border-radius:6px;overflow:hidden;border:1px solid var(--dsw-alias-border-l1);flex:none}
-.cxpNoteShot img{width:100%;height:100%;object-fit:cover;display:block}
-.cxpHideBtn{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:none;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;border-radius:4px;opacity:.55;flex:none}
-.cxpHideBtn:hover,.cxpHideBtn:focus-visible{opacity:1}
-.cxpHideBtn:hover{color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-layer-2))}
-.cxpGroupRow td{background:var(--dsw-alias-bg-layer-2);font-weight:600;color:var(--dsw-alias-label-secondary);font-size:11.5px;position:sticky;top:var(--cxp-thead-h,29px);z-index:1;padding:10px 12px;box-shadow:inset 0 1px 0 var(--dsw-alias-border-l1)}
-.cxpGroupBar{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;border-radius:8px;padding:2px 4px;transition:background .15s ease}
-.cxpGroupBar:hover{background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-layer-2))}
-.cxpGroupName{font-weight:600;flex:1}
-.cxpGroupCount{font-weight:400;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}
-.cxpGroupActions{display:inline-flex;align-items:center;gap:2px;margin-left:auto}
-.cxpIconBtn{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:none;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;border-radius:4px;font-size:12px;transition:background .15s ease,color .15s ease}
-.cxpIconBtn:hover{color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-layer-2))}
-.cxpIconBtn:disabled{opacity:.4;cursor:default}
-.cxpGroupInput{height:22px;padding:0 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:5px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:11px;outline:none}
-.cxpGroupInput:focus{border-color:var(--dsw-alias-brand-primary)}
-.cxpGroupSelect{height:20px;padding:0 4px;border:1px solid var(--dsw-alias-border-l1);border-radius:4px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:10.5px;outline:none;opacity:.55;cursor:pointer}
-.cxpGroupSelect:hover,.cxpGroupSelect:focus-visible{opacity:1}
-.cxpBadge{font-size:10px;line-height:1;padding:1px 5px;border-radius:4px;border:1px solid var(--dsw-alias-state-warning-primary,var(--dsw-alias-border-l2));color:var(--dsw-alias-state-warning-primary,var(--dsw-alias-label-secondary));flex:none}
-.cxpRowHidden td{opacity:.55}
+.cxp{
+  --cxp-canvas:#0b0d12;
+  --cxp-s1:#12151d;
+  --cxp-s2:#181c26;
+  --cxp-s3:#202634;
+  --cxp-s4:#283042;
+  --cxp-line:#2a3142;
+  --cxp-line-s:#3d465e;
+  --cxp-line-t:#5a657e;
+  --cxp-ink:#f3f6fc;
+  --cxp-ink-m:#d7dfee;
+  --cxp-ink-s:#a2aec4;
+  --cxp-ink-t:#7f8ca4;
+  --cxp-pri:#6b78f5;
+  --cxp-pri-h:#8a95ff;
+  --cxp-pri-t:rgba(107,120,245,.16);
+  --cxp-on-pri:var(--dsw-alias-label-inverse,#ffffff);
+  --cxp-ok:#34d399;
+  --cxp-ok-t:rgba(52,211,153,.13);
+  --cxp-ok-b:rgba(52,211,153,.32);
+  --cxp-warn:#f5b041;
+  --cxp-err:#f26d74;
+  --cxp-err-t:rgba(242,109,116,.15);
+  --cxp-mono:"JetBrains Mono","Cascadia Mono",ui-monospace,Consolas,monospace;
+  flex:1 1 0;height:100%;min-height:0;overflow-y:auto;container-type:inline-size;
+  background:var(--cxp-canvas);color:var(--cxp-ink);
+  font-size:13px;line-height:1.5;letter-spacing:-0.005em;
+  scrollbar-width:thin;scrollbar-color:var(--cxp-line-s) transparent;
+}
+.cxp.cxpLight{
+  --cxp-canvas:#ffffff;
+  --cxp-s1:#f5f6f6;
+  --cxp-s2:#ededef;
+  --cxp-s3:#e4e5e8;
+  --cxp-s4:#dcdde1;
+  --cxp-line:#e5e6e9;
+  --cxp-line-s:#d0d2d7;
+  --cxp-line-t:#b8bbc2;
+  --cxp-ink:#111214;
+  --cxp-ink-m:#3a3d45;
+  --cxp-ink-s:#6b6f78;
+  --cxp-ink-t:#9498a1;
+  --cxp-pri:#5e6ad2;
+  --cxp-pri-h:#4e5ac2;
+  --cxp-pri-t:rgba(94,106,210,.10);
+  --cxp-ok:#1f8a38;
+  --cxp-ok-t:rgba(31,138,56,.10);
+  --cxp-ok-b:rgba(31,138,56,.28);
+  --cxp-warn:#b7791f;
+  --cxp-err:#cf363c;
+  --cxp-err-t:rgba(207,54,60,.10);
+}
+.cxp *{box-sizing:border-box}
+.cxpShell{width:100%;max-width:1520px;margin:0 auto;padding:20px 28px 84px}
+.cxpTopbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.cxpTopL{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.cxpBrand{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;letter-spacing:-0.02em;margin:0}
+.cxpBrandMark{width:18px;height:18px;border-radius:4px;background:var(--cxp-pri);color:var(--cxp-on-pri);display:inline-grid;place-items:center;flex:none}
+.cxpSegTabs{display:inline-flex;padding:2px;border-radius:8px;background:var(--cxp-s1);border:1px solid var(--cxp-line);gap:2px}
+.cxp .cxpSegTab{border:none;background:transparent;padding:4px 12px;border-radius:6px;font-size:12.5px;font-weight:500;color:var(--cxp-ink-s);cursor:pointer;transition:color .12s,background .12s}
+.cxp .cxpSegTab:hover{color:var(--cxp-ink-m)}
+.cxp .cxpSegTab.active{background:var(--cxp-s3);color:var(--cxp-ink)}
+.cxpTopR{display:flex;align-items:center;gap:7px;position:relative}
+.cxp .cxpBtn{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--cxp-line);
+  background:var(--cxp-s1);color:var(--cxp-ink);font-size:12.5px;font-weight:500;cursor:pointer;white-space:nowrap;
+  transition:background .12s,border-color .12s;
+}
+.cxp .cxpBtn:hover:not(:disabled){background:var(--cxp-s2);border-color:var(--cxp-line-s)}
+.cxp .cxpBtn.pri{background:var(--cxp-pri);border-color:var(--cxp-pri);color:var(--cxp-on-pri)}
+.cxp .cxpBtn.pri:hover:not(:disabled){background:var(--cxp-pri-h);border-color:var(--cxp-pri-h)}
+.cxp .cxpBtn.ghost{background:transparent;border-color:transparent;color:var(--cxp-ink-s)}
+.cxp .cxpBtn.ghost:hover:not(:disabled){background:var(--cxp-s2);color:var(--cxp-ink)}
+.cxp .cxpBtn.danger{background:var(--cxp-err-t);border-color:transparent;color:var(--cxp-err)}
+.cxp .cxpBtn.danger:hover:not(:disabled){border-color:rgba(229,72,77,.35)}
+.cxp .cxpBtn.sm{height:26px;padding:0 9px;font-size:12px;border-radius:6px}
+.cxp .cxpBtn:disabled{opacity:.38;cursor:not-allowed}
 
-.cxpEditBtn{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:none;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;border-radius:4px;opacity:.55;flex:none}
-.cxpEditBtn:hover,.cxpEditBtn:focus-visible{opacity:1}
-.cxpEditBtn:hover{color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-layer-2))}
-.cxpNoteEdit{display:flex;align-items:flex-start;gap:4px;margin-top:2px}.cxpNoteText{flex:1;min-width:0;resize:none;font:inherit;font-size:11px;line-height:16px;padding:3px 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);outline:none}
-.cxpNoteText:focus{border-color:var(--dsw-alias-brand-primary)}
-.cxpNoteBtn{height:20px;padding:0 6px;border-radius:5px;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-primary);font-size:10.5px;cursor:pointer;flex:none}
-.cxpNoteBtn:hover{background:var(--dsw-alias-bg-layer-2)}
-.cxpNoteBtn:disabled{opacity:.45;cursor:default}
-.cxpKind{font-size:10px;line-height:1;padding:1px 5px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);flex:none}
-.cxpCol{min-width:96px}
-.cxpColHead{display:flex;flex-direction:column;gap:1px}
-.cxpColName{font-weight:600}
-.cxpColMeta{font-weight:400;font-size:10.5px;color:var(--dsw-alias-label-secondary)}
-.cxpCell{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;border:1px solid transparent;font-size:11px;cursor:pointer;background:transparent}
-.cxpCell.on{color:var(--dsw-alias-state-success-primary);border-color:currentColor;background:color-mix(in srgb,currentColor 10%,transparent)}
-.cxpCell.off{color:var(--dsw-alias-label-secondary);border-color:var(--dsw-alias-border-l2)}
-.cxpCell.none{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));opacity:.75}
-.cxpCell.none:hover{color:var(--dsw-alias-brand-primary);border-color:currentColor;opacity:1}
-.cxpCell:hover{filter:brightness(1.08)}
-.cxpCell:disabled{opacity:.5;cursor:default;filter:none}
-.cxpDot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
-.cxpErr{color:var(--dsw-alias-state-error-primary)}
-.cxpFoot{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);margin:0;display:flex;align-items:center;gap:8px}
-.cxpFootCount{margin-left:auto;flex:none;font-variant-numeric:tabular-nums}
-.cxpToast{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:6px;font-size:11.5px;line-height:16px;border:1px solid transparent}
-.cxpToast.ok{color:var(--dsw-alias-state-success-primary);border-color:var(--dsw-alias-state-success-primary);background:color-mix(in srgb,currentColor 8%,transparent)}
-.cxpToast.err{color:var(--dsw-alias-state-error-primary);border-color:var(--dsw-alias-state-error-primary);background:color-mix(in srgb,currentColor 8%,transparent)}
-.cxpPrimary{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary)}
-.cxpPrimary:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 8%,transparent)}
-.cxpSecondary{opacity:.8}
-.cxpSecondary:hover{opacity:1}
-.cxpBtn[aria-pressed="true"]{background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-bg-layer-1);border-color:var(--dsw-alias-brand-primary)}
-.cxpCell:focus-visible,.cxpBtn:focus-visible,.cxpInput:focus-visible,.cxpNoteText:focus-visible,.cxpGroupInput:focus-visible,.cxpNoteBtn:focus-visible,.cxpIconBtn:focus-visible,.cxpHideBtn:focus-visible,.cxpEditBtn:focus-visible,.cxpUpgradeBtn:focus-visible,.cxpPkgNote:focus-visible,.cxpNoteEmpty:focus-visible,.cxpGroupSelect:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
-.cxpCell.confirm{color:var(--dsw-alias-state-error-primary);border-color:currentColor;background:color-mix(in srgb,currentColor 10%,transparent);font-weight:600}
-.cxpCell,.cxpHideBtn,.cxpEditBtn{transition:background .15s ease,color .15s ease,border-color .15s ease,opacity .15s ease}
+.cxpPanel{background:var(--cxp-s1);border:1px solid var(--cxp-line);border-radius:12px;max-width:100%;overflow:visible;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.cxp.cxpLight .cxpPanel{box-shadow:none}
 
-/* 首列固定：profile 多到横向滚动时包名不跟着跑 */
-.cxpTable th:first-child,.cxpPkgCell{position:sticky;left:0;z-index:1;background:var(--dsw-alias-bg-layer-1)}
-.cxpTable thead th:first-child{z-index:3;background:var(--dsw-alias-bg-layer-2)}
-.cxpTable tbody tr:hover .cxpPkgCell{background:var(--dsw-alias-bg-layer-2)}
-.cxpGroupRow td{left:0}
+.cxpToolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--cxp-line)}
+.cxpToolL,.cxpToolR{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cxpSearch{display:flex;align-items:center;gap:7px;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--cxp-line);background:var(--cxp-s2);transition:border-color .12s,box-shadow .12s}
+.cxpSearch:focus-within{border-color:var(--cxp-line-s);box-shadow:0 0 0 2px rgba(94,105,209,.35)}
+.cxpSearch input{border:none;outline:none;background:transparent;width:155px;font-size:12.5px;color:var(--cxp-ink)}
+.cxpSearch input::placeholder{color:var(--cxp-ink-t)}
+.cxpPills{display:inline-flex;gap:4px}
+.cxp .cxpPill{
+  height:28px;padding:0 10px;border-radius:9999px;corner-shape:round;border:1px solid transparent;
+  background:transparent;color:var(--cxp-ink-s);font-size:12px;font-weight:500;cursor:pointer;
+  display:inline-flex;align-items:center;gap:5px;transition:color .12s,background-color .12s,border-color .12s;
+}
+.cxp .cxpPill:hover{color:var(--cxp-ink-m)}
+.cxp .cxpPill.active{background:var(--cxp-s3);color:var(--cxp-ink)}
+.cxpPillNum{color:var(--cxp-ink-t);font-size:11px;font-variant-numeric:tabular-nums}
+.cxpHintText{font-size:11.5px;color:var(--cxp-ink-t)}
 
-/* 行内操作只在悬停/聚焦时露头，但键盘 Tab 到就可见 */
-.cxpHideBtn,.cxpEditBtn{opacity:0}
-.cxpPkgCell:hover .cxpHideBtn,.cxpPkgCell:hover .cxpEditBtn,
-.cxpHideBtn:focus-visible,.cxpEditBtn:focus-visible{opacity:.55}
-.cxpHideBtn:hover,.cxpEditBtn:hover{opacity:1}
-/* 触屏没有 hover，行内按钮必须常驻，否则永远按不到 */
-@media (hover:none){.cxpHideBtn,.cxpEditBtn{opacity:.55}}
+/* Custom Vector Checkbox */
+.cxp .cxpVchk{
+  width:15px;height:15px;border-radius:4px;border:1px solid var(--cxp-line-s);
+  background:transparent;display:inline-grid;place-items:center;cursor:pointer;flex:none;padding:0;color:transparent;
+  transition:color .12s,background-color .12s,border-color .12s,opacity .12s;
+}
+.cxp .cxpVchk:hover{border-color:var(--cxp-ink-s);background:var(--cxp-s3)}
+.cxp .cxpVchk.checked,.cxp .cxpVchk.indet{background:var(--cxp-pri);border-color:var(--cxp-pri);color:var(--cxp-on-pri)}
+.cxpRow .cxpVchk{opacity:.4}
+.cxpRow:hover .cxpVchk,.cxpRow.selected .cxpVchk,.cxpVchk.checked{opacity:1}
 
-/* 单元格按下反馈 + 处理中转圈 */
-.cxpCell{transition:background .15s ease,color .15s ease,border-color .15s ease,opacity .15s ease,transform .12s ease}
-.cxpCell:active:not(:disabled){transform:scale(.96)}
-.cxpSpin{width:8px;height:8px;border-radius:50%;border:1.5px solid currentColor;border-right-color:transparent;flex:none;animation:cxpSpin .7s linear infinite}
-@keyframes cxpSpin{to{transform:rotate(360deg)}}
+/* Matrix */
+.cxpTableWrap{overflow-x:auto;max-width:100%}
+table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
+.cxpMatrix th,.cxpMatrix td{padding:9px 12px;border-bottom:1px solid var(--cxp-line);text-align:left;vertical-align:middle}
+.cxpMatrix thead th{font-size:11.5px;font-weight:500;color:var(--cxp-ink-s);padding:10px 12px;background:var(--cxp-s1)}
+.cxpMatrix th.sticky,.cxpMatrix td.sticky{position:sticky;left:0;z-index:1;background:var(--cxp-s1);min-width:260px;max-width:380px}
+.cxpMatrix th:not(.sticky),.cxpMatrix td:not(.sticky){min-width:102px}
+.cxpMatrix thead th.sticky{z-index:2}
+.cxpRow:hover td,.cxpRow:hover td.sticky{background:var(--cxp-s2)}
+.cxpRow.selected td,.cxpRow.selected td.sticky{background:rgba(94,106,210,.075)}
+.cxpRow.selected td.sticky{box-shadow:inset 2px 0 0 var(--cxp-pri)}
+.cxpRow.dragging{opacity:.38}
+.cxpRow.hiddenPkg{opacity:.55}
 
-/* 分组箭头旋转而非换图标 */
-.cxpChevron{display:inline-flex;transition:transform .18s ease}
-.cxpChevron.open{transform:rotate(90deg)}
+.cxpGrpRow td{background:var(--cxp-s2);padding:7px 12px;border-bottom:1px solid var(--cxp-line);transition:background .12s,box-shadow .12s}
+.cxpGrpRow.dropOver td{background:var(--cxp-pri-t);box-shadow:inset 0 0 0 1px var(--cxp-pri)}
+.cxpGrpBar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cxpGrpL{display:flex;align-items:center;gap:9px}
+.cxp .cxpGrpBtn{border:none;background:transparent;padding:0;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--cxp-ink-m);cursor:pointer}
+.cxp .cxpGrpBtn:hover{color:var(--cxp-ink)}
+.cxpGrpCnt{font-size:11px;color:var(--cxp-ink-t);font-weight:400;font-variant-numeric:tabular-nums}
+.cxpGrpNote{font-size:11px;color:var(--cxp-ink-s);display:inline-flex;align-items:center;gap:5px}
+.cxpDotWarn{width:5px;height:5px;border-radius:50%;corner-shape:round;background:var(--cxp-warn);flex:none}
+.cxpLiveDot{width:6px;height:6px;border-radius:50%;corner-shape:round;background:var(--cxp-ok);flex:none}
 
-/* 骨架屏：结构撑住版式，1.4s 扫一轮 */
-@keyframes cxpShimmer{from{background-position:100% 0}to{background-position:-100% 0}}
-.cxpSkelBar{display:block;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--dsw-alias-bg-layer-2) 8%,var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-layer-2)) 16%,var(--dsw-alias-bg-layer-2) 8%);background-size:400% 100%;animation:cxpShimmer 1.4s ease-in-out infinite}
-.cxpSkelTable td{height:44px}
-.cxpSkelTable .cxpSkelBar{height:12px;width:26px;border-radius:999px}
-.cxpSkelTable td:first-child .cxpSkelBar{width:64%;border-radius:5px}
+.cxpPkgCell{display:flex;align-items:center;gap:9px}
+.cxpGrip{width:12px;display:inline-grid;place-items:center;cursor:grab;color:var(--cxp-ink-t);opacity:0;transition:opacity .12s,color .12s;flex:none;user-select:none}
+.cxpRow:hover .cxpGrip{opacity:.75}
+.cxpGrip:hover{opacity:1 !important;color:var(--cxp-ink-m)}
+.cxp .cxpStar{border:none;background:transparent;padding:0;width:16px;height:16px;display:inline-grid;place-items:center;cursor:pointer;color:var(--cxp-ink-t);opacity:.35;transition:opacity .12s,color .12s;flex:none}
+.cxpRow:hover .cxpStar,.cxp .cxpStar.on{opacity:1}
+.cxp .cxpStar.on{color:var(--cxp-warn)}
+.cxp .cxpStar:hover{color:var(--cxp-warn)}
+.cxpPkgInfo{min-width:0;flex:1}
+.cxpPkgNameRow{display:flex;align-items:center;gap:6px}
+.cxp .cxpPkgName{border:none;background:transparent;padding:0;cursor:pointer;text-align:left;font-size:13px;font-weight:500;color:var(--cxp-ink);letter-spacing:-0.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:color .12s}
+.cxp .cxpPkgName:hover{color:var(--cxp-pri-h)}
+.cxpPkgSub{font-size:11.5px;color:var(--cxp-ink-s);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cxpMiniTag{font-size:10px;font-weight:500;padding:1px 5px;border-radius:4px;background:var(--cxp-s3);color:var(--cxp-ink-s);flex:none}
 
-/* 空状态 / 错误态 */
-.cxpEmpty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:48px 24px;text-align:center;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
-.cxpEmptyIcon{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));opacity:.6}
-.cxpEmptyText{max-width:420px}
-.cxpEmptyHint{font-size:11px;opacity:.8}
+.cxpPHead{display:flex;flex-direction:column;gap:1px}
+.cxpPHeadTop{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--cxp-ink)}
+.cxpPHeadSub{font-size:11px;color:var(--cxp-ink-t);font-weight:400}
+.cxp .cxpPHeadBtn{
+  border:1px solid transparent;background:transparent;padding:4px 8px;margin:-4px -8px;border-radius:7px;
+  cursor:pointer;text-align:left;display:inline-flex;flex-direction:column;gap:1px;
+  transition:background-color .12s,border-color .12s;
+}
+.cxp .cxpPHeadBtn:hover{background:var(--cxp-s2);border-color:var(--cxp-line)}
+.cxp .cxpPHeadBtn.active{background:var(--cxp-pri-t);border-color:var(--cxp-pri)}
+.cxp .cxpPHeadBtn.active .cxpPHeadTop{color:var(--cxp-pri-h)}
 
-/* 通知浮层：不挤占底栏布局 */
-.cxp{position:relative}
-.cxpToast{position:absolute;right:28px;bottom:52px;z-index:5;animation:cxpToastIn .16s ease-out both;box-shadow:0 6px 20px rgba(0,0,0,.12);backdrop-filter:blur(6px)}
-@keyframes cxpToastIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.cxp .cxpStBtn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;height:26px;min-width:74px;padding:0 9px;border-radius:6px;
+  font-size:12px;font-weight:500;cursor:pointer;border:1px solid transparent;background:transparent;
+  transition:background-color .12s,border-color .12s,color .12s;white-space:nowrap;
+}
+.cxp .cxpStBtn.on{color:var(--cxp-ok);background:var(--cxp-ok-t);border-color:var(--cxp-ok-b)}
+.cxp .cxpStBtn.on:hover{border-color:var(--cxp-ok)}
+.cxp .cxpStBtn.off{color:var(--cxp-ink-s);background:var(--cxp-s2);border-color:var(--cxp-line)}
+.cxp .cxpStBtn.off:hover{border-color:var(--cxp-line-s);color:var(--cxp-ink)}
+.cxp .cxpStBtn.none{color:var(--cxp-line-t);display:inline-grid;place-items:center}
+.cxp .cxpStBtn.none .lblIdle,.cxp .cxpStBtn.none .lblHover{grid-area:1/1;transition:opacity .1s}
+.cxp .cxpStBtn.none .lblHover{opacity:0;color:var(--cxp-ink-s)}
+.cxpRow:hover .cxpStBtn.none .lblIdle{opacity:0}
+.cxpRow:hover .cxpStBtn.none .lblHover{opacity:1}
+.cxp .cxpStBtn.none:hover{background:var(--cxp-s2);color:var(--cxp-ink);border-color:var(--cxp-line)}
+.cxp .cxpStBtn.none:hover .lblHover{color:var(--cxp-ink)}
+.cxpStDot{width:6px;height:6px;border-radius:50%;corner-shape:round;flex:none}
+.cxpStDot.on{background:var(--cxp-ok)}
+.cxpStDot.off{border:1.5px solid var(--cxp-ink-t);background:transparent}
 
-/* 搜索框清除键 */
-.cxpSearch{position:relative;flex:1 1 200px;min-width:160px;display:flex}
-.cxpSearch .cxpInput{padding-right:26px;width:100%}
-.cxpSearch .cxpClear{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;border:none;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;border-radius:4px;opacity:.7}
-.cxpSearch .cxpClear:hover{opacity:1;background:var(--dsw-alias-bg-layer-2)}
-.cxpNoteCount{font-size:10px;line-height:16px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));flex:none;font-variant-numeric:tabular-nums;align-self:center}
-.cxpNoteHint{font-size:10px;line-height:16px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));flex:none;align-self:center;white-space:nowrap;opacity:.85}
-.cxpNoteEdit{flex-wrap:wrap}
-.cxpNoteEdit .cxpNoteText{flex:1 0 100%}
-.cxpToolbar{position:relative}
-.cxpBtn:active:not(:disabled){transform:scale(.97)}
-.cxpBtn{transition:background .15s ease,color .15s ease,border-color .15s ease,opacity .15s ease,transform .12s ease}
+.cxpRowActs{display:flex;align-items:center;justify-content:flex-end;gap:4px;position:relative;min-width:68px}
+.cxp .cxpHoverAct{border:none;background:transparent;height:24px;padding:0 7px;border-radius:6px;font-size:11.5px;color:var(--cxp-ink-s);cursor:pointer;opacity:0;transition:color .12s,background-color .12s,opacity .12s}
+.cxpRow:hover .cxpHoverAct{opacity:1}
+.cxp .cxpHoverAct:hover{background:var(--cxp-s3);color:var(--cxp-ink)}
+.cxp .cxpDotsBtn{border:none;background:transparent;width:26px;height:26px;padding:0;border-radius:6px;color:var(--cxp-ink-t);cursor:pointer;display:inline-grid;place-items:center}
+.cxp .cxpDotsBtn:hover{background:var(--cxp-s3);color:var(--cxp-ink)}
 
-@media (prefers-reduced-motion:reduce){
-  .cxpSkelBar,.cxpSpin{animation:none}
-  .cxpToast{animation:none}
-  .cxpChevron,.cxpCell,.cxpBtn{transition:none}
+.cxpMenu{
+  position:absolute;right:0;top:32px;min-width:176px;padding:4px;border-radius:8px;
+  background:var(--cxp-s3);border:1px solid var(--cxp-line-s);box-shadow:0 14px 36px rgba(0,0,0,.45);
+  z-index:35;display:flex;flex-direction:column;gap:1px;
+}
+.cxp .cxpMenuItem{
+  border:none;background:transparent;text-align:left;padding:7px 10px;border-radius:6px;font-size:12px;
+  cursor:pointer;color:var(--cxp-ink-m);display:flex;align-items:center;justify-content:space-between;gap:8px;
+}
+.cxp .cxpMenuItem:hover{background:var(--cxp-s4);color:var(--cxp-ink)}
+.cxp .cxpMenuItem.danger{color:var(--cxp-err)}
+.cxpMenuSep{height:1px;background:var(--cxp-line);margin:3px 6px}
+
+.cxpFoot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 14px;font-size:11.5px;color:var(--cxp-ink-t)}
+
+/* Floating Selection Dock */
+.cxpDock{
+  position:sticky;bottom:16px;margin:14px auto 0;width:max-content;max-width:100%;
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px 7px 14px;border-radius:10px;
+  background:var(--cxp-s3);border:1px solid var(--cxp-line-s);box-shadow:0 16px 40px rgba(0,0,0,.48);z-index:40;
+}
+.cxpDockCnt{font-size:12.5px;font-weight:500;color:var(--cxp-ink);padding-right:8px;border-right:1px solid var(--cxp-line-s)}
+
+/* Profile Management View */
+.cxpPmGrid{display:grid;grid-template-columns:204px minmax(0,1fr);min-height:420px}
+.cxpPmRail{border-right:1px solid var(--cxp-line);padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--cxp-s1);border-radius:12px 0 0 12px}
+.cxpPmList{display:flex;flex-direction:column;gap:2px}
+.cxp .cxpPmItem{text-align:left;padding:8px 10px;border-radius:8px;border:1px solid transparent;background:transparent;cursor:pointer;display:flex;flex-direction:column;gap:1px;min-width:126px;transition:background-color .12s,border-color .12s}
+.cxp .cxpPmItem:hover{background:var(--cxp-s2)}
+.cxp .cxpPmItem.active{background:var(--cxp-s3);border-color:var(--cxp-line)}
+.cxpPmItemT{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;font-weight:500;color:var(--cxp-ink)}
+.cxpPmItemS{font-size:11px;color:var(--cxp-ink-t)}
+.cxpPmBody{min-width:0;padding:16px 18px;display:flex;flex-direction:column;gap:16px}
+.cxpPmHead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid var(--cxp-line);min-width:0}
+.cxpPmGrpTitle{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;color:var(--cxp-ink-s);margin-bottom:6px}
+.cxp .cxpPmGrpBtn{border:none;background:transparent;padding:2px 4px;margin-left:-4px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--cxp-ink-m);cursor:pointer}
+.cxp .cxpPmGrpBtn:hover{background:var(--cxp-s2);color:var(--cxp-ink)}
+.cxpPmCard{min-width:0;border:1px solid var(--cxp-line);border-radius:8px;overflow:hidden;background:var(--cxp-s2)}
+.cxpPmRow{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;border-bottom:1px solid var(--cxp-line)}
+.cxpPmRowInfo{min-width:0;flex:1;overflow:hidden}
+.cxpPmRow:last-child{border-bottom:none}
+.cxpPmRow:hover{background:var(--cxp-s3)}
+
+/* Drawer & Modal */
+.cxpDrawerMask{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;justify-content:flex-end;z-index:80}
+.cxpDrawer{width:100%;max-width:520px;height:100%;background:var(--cxp-s1);border-left:1px solid var(--cxp-line-s);display:flex;flex-direction:column}
+.cxpDrawerHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:42px 18px 14px;border-bottom:1px solid var(--cxp-line)}
+.cxpDrawerIcon{width:34px;height:34px;border-radius:8px;background:var(--cxp-s3);border:1px solid var(--cxp-line);object-fit:contain;padding:5px;flex:none}
+.cxpDrawerBody{padding:16px 18px 28px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:14px}
+.cxpDCard{padding:14px;border-radius:10px;background:var(--cxp-s2);border:1px solid var(--cxp-line);font-size:12.5px;line-height:1.65}
+.cxpDCard h4{margin:0 0 8px;font-size:11.5px;font-weight:600;color:var(--cxp-ink-s)}
+.cxpDCard p{margin:0 0 8px;color:var(--cxp-ink-m)}
+.cxpDCard p:last-child{margin-bottom:0}
+.cxpGallery{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-top:8px}
+.cxpGalleryImg{height:160px;width:auto;max-width:100%;border-radius:8px;border:1px solid var(--cxp-line);background:var(--cxp-s1);object-fit:contain;flex:none}
+.cxpCapRow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--cxp-line);font-size:12px}
+.cxpCapRow:last-child{border-bottom:none}
+.cxpMd h3{margin:12px 0 6px;font-size:13.5px;font-weight:600;color:var(--cxp-ink)}
+.cxpMd h3:first-child{margin-top:0}
+.cxpMd h5{margin:10px 0 5px;font-size:12.5px;font-weight:600;color:var(--cxp-ink-m)}
+.cxpMd p{margin:0 0 8px;color:var(--cxp-ink-m)}
+.cxpMd ul,.cxpMd ol{margin:4px 0 10px;padding-left:18px;color:var(--cxp-ink-m)}
+.cxpMd li{margin-bottom:4px}
+.cxpMd blockquote{margin:6px 0 10px;padding:6px 10px;border-left:2px solid var(--cxp-pri);background:var(--cxp-s1);border-radius:0 6px 6px 0;color:var(--cxp-ink-s)}
+.cxpMd code{font-family:var(--cxp-mono);font-size:11.5px;padding:1px 5px;border-radius:4px;background:var(--cxp-s3);color:var(--cxp-ink)}
+.cxpCode{margin:6px 0 10px;padding:10px 12px;border-radius:8px;background:var(--cxp-s1);border:1px solid var(--cxp-line);font-family:var(--cxp-mono);font-size:11.5px;line-height:1.5;color:var(--cxp-ink-m);overflow-x:auto;white-space:pre-wrap}
+.cxpMdImg{display:block;max-width:100%;max-height:220px;border-radius:8px;border:1px solid var(--cxp-line);margin:8px 0;background:var(--cxp-s1)}
+.cxpMd a{color:var(--cxp-pri-h);text-decoration:none}
+.cxpMd a:hover{text-decoration:underline}
+.cxpMd table{width:100%;border-collapse:collapse;margin:8px 0 12px;font-size:12px}
+.cxpMd th,.cxpMd td{padding:6px 8px;border:1px solid var(--cxp-line);text-align:left;vertical-align:top}
+.cxpMd th{background:var(--cxp-s1);color:var(--cxp-ink);font-weight:600}
+.cxpMd td{color:var(--cxp-ink-m)}
+.cxpSelChips{display:flex;flex-wrap:wrap;gap:6px}
+.cxpSelChip{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:6px;background:var(--cxp-pri-t);color:var(--cxp-pri-h);font-size:12px;font-weight:500}
+.cxp .cxpSelChip button{border:none;background:transparent;cursor:pointer;padding:0;color:inherit;opacity:.75;font-size:13px;line-height:1}
+
+.cxpModalMask{position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;padding:16px;z-index:85}
+.cxpModal{width:100%;max-width:430px;background:var(--cxp-s2);border:1px solid var(--cxp-line-s);border-radius:12px;padding:18px}
+.cxpModal h3{margin:0 0 6px;font-size:14.5px;font-weight:600}
+.cxpModal p{margin:0 0 12px;font-size:12.5px;color:var(--cxp-ink-s)}
+.cxpModalBox{padding:12px;border-radius:8px;background:var(--cxp-s1);border:1px solid var(--cxp-line);margin-bottom:14px;display:flex;flex-direction:column;gap:8px}
+.cxpModalActs{display:flex;justify-content:flex-end;gap:8px}
+.cxp .cxpInp{height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--cxp-line);background:var(--cxp-s2);font-size:12.5px;width:100%;outline:none;color:var(--cxp-ink)}
+.cxp .cxpInp:focus{border-color:var(--cxp-line-s);box-shadow:0 0 0 2px rgba(94,105,209,.35)}
+.cxpOptGrid{display:flex;flex-wrap:wrap;gap:6px}
+.cxp .cxpOptPill{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:6px;border:1px solid var(--cxp-line);background:var(--cxp-s2);cursor:pointer;font-size:12px;color:var(--cxp-ink-m);user-select:none;transition:color .12s,background-color .12s,border-color .12s}
+.cxp .cxpOptPill:hover{border-color:var(--cxp-line-s);color:var(--cxp-ink)}
+.cxp .cxpOptPill.active{background:var(--cxp-pri-t);border-color:rgba(94,106,210,.45);color:var(--cxp-ink)}
+
+.cxpEmpty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:48px 24px;text-align:center;color:var(--cxp-ink-s);font-size:12.5px}
+.cxpErr{color:var(--cxp-err)}
+.cxpToast{
+  position:fixed;right:18px;bottom:18px;z-index:90;padding:8px 12px;border-radius:8px;
+  background:var(--cxp-s4);border:1px solid var(--cxp-line-s);color:var(--cxp-ink);font-size:12px;font-weight:500;
+}
+.cxpToast.err{border-color:var(--cxp-err);color:var(--cxp-err)}
+.cxpBtn:focus-visible,.cxpSegTab:focus-visible,.cxpPill:focus-visible,.cxpVchk:focus-visible,.cxpPkgName:focus-visible{outline:2px solid rgba(94,105,209,.55);outline-offset:1px}
+
+@container (max-width:680px){
+  .cxpShell{padding:14px 12px 76px}
+  .cxpHintText{display:none}
+  .cxpPmGrid{grid-template-columns:1fr}
+  .cxpPmRail{border-right:none;border-bottom:1px solid var(--cxp-line);border-radius:12px 12px 0 0}
+  .cxpPmList{flex-direction:row;overflow-x:auto}
 }
 `
 
     const t = (key, ...args) => {
       const lang = (typeof navigator !== 'undefined' && navigator.language || '').toLowerCase()
       const pack = lang.startsWith('zh') ? DICT.zh : DICT.en
-      let v = pack[key] !== undefined ? pack[key] : (DICT.zh[key] !== undefined ? DICT.zh[key] : key)
-      if (typeof v === 'function') return v(...args)
-      return v
+      const v = pack[key] !== undefined ? pack[key] : (DICT.zh[key] !== undefined ? DICT.zh[key] : key)
+      return typeof v === 'function' ? v(...args) : v
     }
 
     function injectCss() {
       const style = document.createElement('style')
       style.textContent = CSS
       document.head.appendChild(style)
-      return () => {
-        style.remove()
-      }
+      return () => { style.remove() }
     }
 
     /* ------------------------------ 图标 ------------------------------ */
 
-    function GridIcon({ size, active }) {
+    function GridIcon({ size }) {
       const edge = size || 16
-      const fill = active ? 'currentColor' : 'none'
-      const cells = [
-        [1.5, 1.5],
-        [8.5, 1.5],
-        [1.5, 8.5],
-        [8.5, 8.5],
-      ]
-      return h(
-        'svg',
-        { width: edge, height: edge, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
-        cells.map(([x, y], i) =>
-          h('rect', {
-            key: i,
-            x,
-            y,
-            width: 6,
-            height: 6,
-            rx: 1.6,
-            fill: i === 0 ? 'currentColor' : fill,
-            stroke: 'currentColor',
-            strokeWidth: 1.4,
-            opacity: i === 0 ? 1 : 0.75,
-          }),
-        ),
-      )
+      const cells = [[1.5, 1.5], [8.5, 1.5], [1.5, 8.5], [8.5, 8.5]]
+      return h('svg', { width: edge, height: edge, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
+        cells.map(([x, y], i) => h('rect', {
+          key: i, x, y, width: 6, height: 6, rx: 1.6,
+          fill: i === 0 ? 'currentColor' : 'none',
+          stroke: 'currentColor', strokeWidth: 1.4, opacity: i === 0 ? 1 : 0.75,
+        })))
     }
 
-    function EditIcon({ size }) {
-      const edge = size || 14
-      return h(
-        'svg',
-        { width: edge, height: edge, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
-        h('path', {
-          d: 'M11.3 2.1l2.6 2.6L5.2 13.4l-3.1.5.5-3.1 8.7-8.7z',
-          stroke: 'currentColor',
-          strokeWidth: 1.4,
-          strokeLinejoin: 'round',
-        }),
-      )
+    function CheckIcon() {
+      return h('svg', { width: 10, height: 10, viewBox: '0 0 12 12', fill: 'none', 'aria-hidden': true },
+        h('path', { d: 'M2.5 6.2L5 8.7L9.5 3.5', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' }))
     }
 
-    function EyeIcon({ size }) {
-      const edge = size || 14
-      return h(
-        'svg',
-        { width: edge, height: edge, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
-        h('path', {
-          d: 'M1.5 8s2.2-4 6.5-4 6.5 4 6.5 4-2.2 4-6.5 4-6.5-4-6.5-4z',
-          stroke: 'currentColor',
-          strokeWidth: 1.4,
-          strokeLinejoin: 'round',
-        }),
-        h('circle', { cx: 8, cy: 8, r: 2, stroke: 'currentColor', strokeWidth: 1.4, fill: 'none' }),
-      )
+    function IndetIcon() {
+      return h('svg', { width: 10, height: 10, viewBox: '0 0 12 12', fill: 'none', 'aria-hidden': true },
+        h('path', { d: 'M3 6h6', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' }))
     }
 
-    function EyeOffIcon({ size }) {
-      const edge = size || 14
-      return h(
-        'svg',
-        { width: edge, height: edge, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
-        h('path', {
-          d: 'M2 2l12 12M6.7 3.1A7 7 0 0 1 8 3c4.3 0 6.5 5 6.5 5a12 12 0 0 1-1.5 2.1M9.5 6.5a2.2 2.2 0 0 0-3 3M4.2 4.3A11 11 0 0 0 1.5 8s2.2 5 6.5 5a7 7 0 0 0 2.2-.4',
-          stroke: 'currentColor',
-          strokeWidth: 1.3,
-          strokeLinecap: 'round',
-          strokeLinejoin: 'round',
-          fill: 'none',
-        }),
-      )
+    function GripIcon() {
+      return h('svg', { width: 10, height: 12, viewBox: '0 0 10 12', fill: 'currentColor', 'aria-hidden': true },
+        [[3, 2.5], [7, 2.5], [3, 6], [7, 6], [3, 9.5], [7, 9.5]].map(([cx, cy], i) =>
+          h('circle', { key: i, cx, cy, r: 1 })))
     }
 
-    function ChevronRightIcon({ size }) {
-      const edge = size || 12
-      return h(
-        'svg',
-        { width: edge, height: edge, viewBox: '0 0 16 16', fill: 'currentColor', 'aria-hidden': true },
-        h('path', { d: 'M6 4l4 4-4 4', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
-      )
+    function StarIcon({ filled }) {
+      if (filled) {
+        return h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'currentColor', 'aria-hidden': true },
+          h('path', { d: 'M8 1.6l1.95 3.95 4.36.63-3.15 3.07.74 4.34L8 11.54l-3.9 2.05.74-4.34L1.69 6.18l4.36-.63L8 1.6z' }))
+      }
+      return h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, 'aria-hidden': true },
+        h('path', { d: 'M8 1.9l1.85 3.76 4.15.6-3 2.93.71 4.13L8 11.37l-3.71 1.95.71-4.13-3-2.93 4.15-.6L8 1.9z', strokeLinejoin: 'round' }))
     }
 
-    function ChevronDownIcon({ size }) {
-      const edge = size || 12
-      return h(
-        'svg',
-        { width: edge, height: edge, viewBox: '0 0 16 16', fill: 'currentColor', 'aria-hidden': true },
-        h('path', { d: 'M4 6l4 4 4-4', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
-      )
+    function SearchIcon() {
+      return h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none', style: { color: 'var(--cxp-ink-t)', flex: 'none' }, 'aria-hidden': true },
+        h('circle', { cx: 7, cy: 7, r: 4.8, stroke: 'currentColor', strokeWidth: 1.5 }),
+        h('path', { d: 'M10.8 10.8L14 14', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' }))
     }
 
-    function ArrowUpIcon({ size }) {
-      const edge = size || 12
-      return h(
-        'svg',
-        { width: edge, height: edge, viewBox: '0 0 16 16', fill: 'none', 'stroke': 'currentColor', 'aria-hidden': true },
-        h('path', { d: 'M8 13V3M4 6l4-4 4 4', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
-      )
-    }
+    /* ------------------------------ 纯逻辑 ------------------------------ */
 
-    function ArrowDownIcon({ size }) {
-      const edge = size || 12
-      return h(
-        'svg',
-        { width: edge, height: edge, viewBox: '0 0 16 16', fill: 'none', 'stroke': 'currentColor', 'aria-hidden': true },
-        h('path', { d: 'M8 3v10M4 10l4 4 4-4', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
-      )
-    }
-
-    function XIcon({ size }) {
-      const edge = size || 12
-      return h(
-        'svg',
-        { width: edge, height: edge, viewBox: '0 0 16 16', fill: 'none', 'stroke': 'currentColor', 'aria-hidden': true },
-        h('path', { d: 'M4 4l8 8M12 4l-8 8', 'stroke-width': 1.6, 'stroke-linecap': 'round' }),
-      )
-    }
-
-    function RefreshIcon({ size }) {
-      const edge = size || 13
-      return h(
-        'svg',
-        { width: edge, height: edge, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
-        h('path', {
-          d: 'M13 8a5 5 0 1 1-1.55-3.6M13 2.6V6H9.6',
-          stroke: 'currentColor',
-          'stroke-width': 1.5,
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-        }),
-      )
-    }
-
-    /* ------------------------------ 页 ------------------------------ */
-
-    // 智能分组规则：按前缀 + 关键词把未分组包聚类，返回组名 DICT key；未命中返回 null。
-    // 显示名在 autoGroup 里 t(key) 翻译，避免把「当前语言」写进持久化的组名。
-    // ponytail: 本地规则表，等真要 AI 语义分组再换 agentLoop。
     function classify(pkg, meta) {
       if (pkg.startsWith('@deepseek-ai/dsh-client-ui-')) return 'gOfficialUi'
       if (pkg.startsWith('@deepseek-ai/dsh-experimental-')) return 'gOfficialExp'
       if (pkg.startsWith('@deepseek-ai/')) return 'gOfficialCore'
-      const hay = (pkg + ' ' + (meta.description || '') + ' ' + (meta.author || '')).toLowerCase()
+      const hay = (pkg + ' ' + ((meta && meta.description) || '') + ' ' + ((meta && meta.author) || '')).toLowerCase()
       if (/search|检索|搜索|联网/.test(hay)) return 'gSearch'
       if (/memory|记忆|hindsight/.test(hay)) return 'gMemory'
-      if (/office|document|文档|表格|docx|xlsx|pdf/.test(hay)) return 'gOffice'
+      if (/office|document|文档|表格|docx|xlsx|pdf|mineru/.test(hay)) return 'gOffice'
       if (/sidebar|侧栏|layout|界面/.test(hay)) return 'gUi'
       if (pkg.startsWith('dsh-') || pkg.includes('dsh')) return 'gPlugin'
       return null
     }
 
-    // 备注里的图片：![alt](url) 或裸图片链接，拆成文本 + 图片列表，
-    // 文本继续走省略号/展开逻辑，图片单独渲染缩略图。
-    // ponytail: 只看 http(s) + 图片后缀，不做完整 markdown；要富文本再换 parser。
-    const NOTE_MAX = 1000 // 与 index.js 的 NOTE_MAX 保持一致
-
     function parseNote(raw) {
       const images = []
       const text = String(raw || '')
-        .replace(/!\[[^\]]*\]\(([^)\s]+)\)/g, (_, url) => {
-          images.push(url)
-          return ' '
-        })
-        .replace(/https?:\/\/\S+?\.(?:png|jpe?g|gif|webp|svg|avif)(?:\?\S*)?/gi, (url) => {
-          images.push(url)
-          return ' '
-        })
+        .replace(/!\[[^\]]*\]\(([^)\s]+)\)/g, (_, url) => { images.push(url); return ' ' })
+        .replace(/https?:\/\/\S+?\.(?:png|jpe?g|gif|webp|svg|avif)(?:\?\S*)?/gi, (url) => { images.push(url); return ' ' })
         .replace(/\s+/g, ' ')
         .trim()
       return { text, images }
     }
 
+    function isBuiltin(pkg) {
+      return typeof pkg === 'string' && pkg.startsWith('@deepseek-ai/')
+    }
+
     function stateOf(profile, pkg) {
-      const mounted = profile.bundles.indexOf(pkg) >= 0
-      const installed = profile.installed[pkg] === true || profile.deps[pkg] !== undefined
+      const bundles = Array.isArray(profile.bundles) ? profile.bundles : []
+      const mounted = bundles.indexOf(pkg) >= 0
+      const installed = isBuiltin(pkg) || (profile.installed && profile.installed[pkg] === true) || (profile.deps && profile.deps[pkg] !== undefined)
       if (mounted) return 'on'
       return installed ? 'off' : 'none'
     }
 
-    function MatrixPage() {
-      const [state, setState] = useState({ status: 'loading', data: null, error: '' })
+    function hasDiffAcross(profiles, pkg) {
+      if (!profiles || profiles.length <= 1) return false
+      const set = new Set(profiles.map((pr) => stateOf(pr, pkg)))
+      return set.size > 1
+    }
+
+    function VCheck({ checked, indet, title, onClick }) {
+      const cls = 'cxpVchk' + (checked ? ' checked' : indet ? ' indet' : '')
+      return h('button', {
+        type: 'button',
+        className: cls,
+        title,
+        'aria-checked': indet ? 'mixed' : Boolean(checked),
+        role: 'checkbox',
+        onClick: (e) => { e.stopPropagation(); if (onClick) onClick(e) },
+      }, checked ? h(CheckIcon) : indet ? h(IndetIcon) : null)
+    }
+
+    async function apiPost(endpoint, payload) {
+      const res = await fetch(ROUTE + endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = await res.json()
+      if (!res.ok || (json && json.error && !json.unavailable)) {
+        throw new Error((json && json.error) || 'HTTP ' + res.status)
+      }
+      return json
+    }
+
+    const CAP_LABELS = {
+      'fs:read': '读取本机文件与目录',
+      'fs:write': '写入或修改本机文件',
+      'subprocess': '运行本机命令或子进程',
+      'network:egress': '访问外部网络接口',
+      'network:ingress': '提供本机 HTTP 服务端口',
+      'clipboard': '读写系统剪贴板',
+      'llm': '调用已配置的大模型',
+    }
+
+    function sanitizeHtmlToMarkdown(raw) {
+      const src = String(raw || '')
+      if (!/<[a-z!/]/i.test(src)) return src
+      // 优先使用浏览器原生 DOMParser 干净解析任意嵌套 HTML，绝不残留裸标签
+      if (typeof DOMParser !== 'undefined') {
+        try {
+          const doc = new DOMParser().parseFromString(src, 'text/html')
+          const walk = (node) => {
+            if (!node) return ''
+            if (node.nodeType === 3) return node.nodeValue || ''
+            if (node.nodeType !== 1) return ''
+            const tag = node.tagName.toLowerCase()
+            if (tag === 'script' || tag === 'style') return ''
+            if (tag === 'br') return '\n'
+            if (tag === 'img') {
+              const s = node.getAttribute('src') || ''
+              if (!s || /(?:shields\.io|star-history|\/badge\b|\/api\/badge)/i.test(s)) return ''
+              if (s.startsWith('/api/')) return `\n![${node.getAttribute('alt') || ''}](${s})\n`
+              return ''
+            }
+            const inner = [...node.childNodes].map(walk).join('')
+            if (tag === 'h1') return ''
+            if (tag === 'h2') return `\n## ${inner.trim()}\n`
+            if (tag === 'h3' || tag === 'h4') return `\n### ${inner.trim()}\n`
+            if (tag === 'strong' || tag === 'b') return inner.trim() ? `**${inner.trim()}**` : ''
+            if (tag === 'code') return inner.trim() ? `\`${inner.trim()}\`` : ''
+            if (tag === 'pre') return `\n\`\`\`\n${inner.trim()}\n\`\`\`\n`
+            if (tag === 'li') return `- ${inner.trim()}\n`
+            if (tag === 'a') {
+              const href = node.getAttribute('href') || ''
+              const txt = inner.replace(/\s+/g, ' ').trim()
+              if (!txt) return ''
+              return /^https?:\/\//i.test(href) ? `[${txt}](${href})` : txt
+            }
+            if (tag === 'p' || tag === 'div' || tag === 'center' || tag === 'section') {
+              if (node.querySelectorAll('a').length >= 2 && inner.includes('·') && !/[。！？]/.test(inner)) return ''
+              const plain = inner.replace(/\[[^\]]+\]\([^)]+\)/g, (m) => m.slice(1, m.indexOf(']'))).replace(/[·|\s]+/g, ' ').trim()
+              if (!plain || /^(?:(?:English|简体中文|中文|文档索引|更新日志|问题反馈|安装|工作原理|Changelog|Issues|Docs)\s*)+$/i.test(plain)) return ''
+              return `\n${inner.trim()}\n`
+            }
+            return inner
+          }
+          return walk(doc.body).replace(/\n{3,}/g, '\n\n').trim()
+        } catch { /* fallback below */ }
+      }
+      // Node 兜底：彻底剥离 HTML 标签
+      return src.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\n{3,}/g, '\n\n').trim()
+    }
+
+    function renderInline(text, keyPrefix) {
+      const parts = []
+      const re = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\))/g
+      let last = 0
+      let m
+      let idx = 0
+      while ((m = re.exec(text)) !== null) {
+        if (m.index > last) parts.push(text.slice(last, m.index))
+        const tok = m[0]
+        if (tok.startsWith('`')) {
+          parts.push(h('code', { key: keyPrefix + '-c' + idx++ }, tok.slice(1, -1)))
+        } else if (tok.startsWith('**')) {
+          parts.push(h('strong', { key: keyPrefix + '-b' + idx++, style: { color: 'var(--cxp-ink)', fontWeight: 600 } }, tok.slice(2, -2)))
+        } else {
+          const lm = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(tok)
+          if (lm && /^https?:\/\//i.test(lm[2])) {
+            parts.push(h('a', { key: keyPrefix + '-a' + idx++, href: lm[2], target: '_blank', rel: 'noopener noreferrer' }, lm[1]))
+          } else if (lm) parts.push(lm[1])
+          else parts.push(tok)
+        }
+        last = re.lastIndex
+      }
+      if (last < text.length) parts.push(text.slice(last))
+      return parts
+    }
+
+    function renderMarkdown(raw, skipImages) {
+      const cleaned = sanitizeHtmlToMarkdown(raw)
+      const lines = cleaned.replace(/\r\n/g, '\n').split('\n')
+      const nodes = []
+      let i = 0
+      let k = 0
+      while (i < lines.length) {
+        const line = lines[i]
+        const trimmed = line.trim()
+        if (!trimmed) { i++; continue }
+        if (trimmed.startsWith('```')) {
+          const buf = []
+          i++
+          while (i < lines.length && !lines[i].trim().startsWith('```')) { buf.push(lines[i]); i++ }
+          i++
+          nodes.push(h('pre', { key: 'md-' + k++, className: 'cxpCode' }, buf.join('\n')))
+          continue
+        }
+        // Markdown 表格
+        if (trimmed.startsWith('|') && i + 1 < lines.length && /^\|[\s:|-]+\|?$/.test(lines[i + 1].trim())) {
+          const splitRow = (r) => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim())
+          const headers = splitRow(trimmed)
+          i += 2
+          const rows = []
+          while (i < lines.length && lines[i].trim().startsWith('|')) {
+            rows.push(splitRow(lines[i]))
+            i++
+          }
+          nodes.push(h('table', { key: 'md-' + k++ },
+            h('thead', null, h('tr', null, headers.map((hd, hi) => h('th', { key: hi }, renderInline(hd, 'th' + k + '-' + hi))))),
+            h('tbody', null, rows.map((row, ri) => h('tr', { key: ri },
+              headers.map((_, ci) => h('td', { key: ci }, renderInline(row[ci] || '', 'td' + k + '-' + ri + '-' + ci))))))))
+          continue
+        }
+        const imgM = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(trimmed)
+        if (imgM) {
+          if (!skipImages) nodes.push(h('img', { key: 'md-' + k++, className: 'cxpMdImg', src: imgM[2], alt: imgM[1] || '' }))
+          i++
+          continue
+        }
+        const hM = /^(#{1,4})\s+(.+)$/.exec(trimmed)
+        if (hM) {
+          const tag = hM[1].length <= 2 ? 'h3' : 'h5'
+          nodes.push(h(tag, { key: 'md-' + k++ }, renderInline(hM[2], 'h' + k)))
+          i++
+          continue
+        }
+        if (trimmed.startsWith('>')) {
+          const qLines = []
+          while (i < lines.length && lines[i].trim().startsWith('>')) {
+            qLines.push(lines[i].trim().replace(/^>\s?/, ''))
+            i++
+          }
+          nodes.push(h('blockquote', { key: 'md-' + k++ }, renderInline(qLines.join(' '), 'q' + k)))
+          continue
+        }
+        if (/^[-*]\s+/.test(trimmed)) {
+          const items = []
+          while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
+            items.push(h('li', { key: 'li-' + items.length }, renderInline(lines[i].trim().replace(/^[-*]\s+/, ''), 'l' + k + '-' + items.length)))
+            i++
+          }
+          nodes.push(h('ul', { key: 'md-' + k++ }, items))
+          continue
+        }
+        if (/^\d+\.\s+/.test(trimmed)) {
+          const items = []
+          while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+            items.push(h('li', { key: 'oi-' + items.length }, renderInline(lines[i].trim().replace(/^\d+\.\s+/, ''), 'o' + k + '-' + items.length)))
+            i++
+          }
+          nodes.push(h('ol', { key: 'md-' + k++ }, items))
+          continue
+        }
+        const pLines = []
+        while (i < lines.length) {
+          const t2 = lines[i].trim()
+          if (!t2 || t2.startsWith('```') || t2.startsWith('|') || /^(#{1,4}\s+|>\s?|[-*]\s+|\d+\.\s+|!\[[^\]]*\]\()/.test(t2)) break
+          pLines.push(t2)
+          i++
+        }
+        nodes.push(h('p', { key: 'md-' + k++ }, renderInline(pLines.join(' '), 'p' + k)))
+      }
+      return h('div', { className: 'cxpMd' }, nodes)
+    }
+
+    /* ------------------------------ 主应用 ------------------------------ */
+
+    function App() {
+      const [state, setState] = useState(() => {
+        try {
+          const raw = typeof sessionStorage !== 'undefined' && sessionStorage.getItem(CACHE_KEY)
+          if (raw) {
+            const parsed = JSON.parse(raw)
+            if (parsed && Array.isArray(parsed.profiles)) return { status: 'ready', data: parsed, error: '' }
+          }
+        } catch { /* ignore cache miss */ }
+        return { status: 'loading', data: null, error: '' }
+      })
+      const [theme, setTheme] = useState(() => {
+        try {
+          const saved = typeof localStorage !== 'undefined' && localStorage.getItem(THEME_KEY)
+          return saved === 'light' ? 'light' : 'dark'
+        } catch { return 'dark' }
+      })
+      const [tab, setTab] = useState('matrix')
       const [filter, setFilter] = useState('')
-      const [busy, setBusy] = useState('')
+      const [scope, setScope] = useState('all') // all | fav | diff
+      const [focusProfile, setFocusProfile] = useState('')
+      const [showOfficial, setShowOfficial] = useState(false)
+      const [showHidden, setShowHidden] = useState(false)
+      const [topMenuOpen, setTopMenuOpen] = useState(false)
+      const [openMenuPkg, setOpenMenuPkg] = useState('')
+      const [collapsed, setCollapsed] = useState({})
+      const [selectedPkgs, setSelectedPkgs] = useState(() => new Set())
+      const [dragPkg, setDragPkg] = useState('')
+      const [dropGroup, setDropGroup] = useState(null)
+      const [activeProfile, setActiveProfile] = useState('')
+      const [drawer, setDrawer] = useState(null) // { kind:'detail'|'ai', ... }
+      const [modal, setModal] = useState(null)
       const [toast, setToast] = useState('')
       const [toastKind, setToastKind] = useState('ok')
-      const [pendingInstall, setPendingInstall] = useState('')
-      const [pendingUpgrade, setPendingUpgrade] = useState('')
+      const [busy, setBusy] = useState(false)
       const toastTimer = useRef(null)
-      const [editingPkg, setEditingPkg] = useState('')
-      const [draft, setDraft] = useState('')
-      const [savingNote, setSavingNote] = useState(false)
-      const cancelledRef = useRef(false)
-      const savingRef = useRef(false)
-      const [showHidden, setShowHidden] = useState(false)
-      const [expandedPkg, setExpandedPkg] = useState('')
-      const [newGroupName, setNewGroupName] = useState('')
-      const [addingGroup, setAddingGroup] = useState(false)
-      const [renamingGroup, setRenamingGroup] = useState('')
-      const [renameDraft, setRenameDraft] = useState('')
-      const [collapsed, setCollapsed] = useState(() => new Set())
-      const [versionRows, setVersionRows] = useState(null)
-      const [versionLoading, setVersionLoading] = useState(false)
-      const bodyRef = useRef(null)
-      const theadRef = useRef(null)
 
-      // 分组行 sticky 要贴在表头下沿；表头高度随字体/主题变化，所以实测而不是写死。
-      useEffect(() => {
-        const body = bodyRef.current
-        const thead = theadRef.current
-        if (body && thead) body.style.setProperty('--cxp-thead-h', thead.offsetHeight + 'px')
-      })
+      const showToast = useCallback((msg, kind) => {
+        setToast(msg)
+        setToastKind(kind === 'err' ? 'err' : 'ok')
+        if (toastTimer.current) clearTimeout(toastTimer.current)
+        toastTimer.current = setTimeout(() => setToast(''), 2600)
+      }, [])
 
-      const load = useCallback(() => {
-        setState((prev) => ({ ...prev, status: 'loading', error: '' }))
-        fetch(ROUTE + 'state', { method: 'GET', headers: { accept: 'application/json' } })
-          .then((res) => res.json())
+      const load = useCallback((forceRefresh) => {
+        setState((s) => ({ status: 'loading', data: s.data, error: '' }))
+        fetch(ROUTE + 'state' + (forceRefresh ? '?refresh=1' : ''))
+          .then((r) => r.json())
           .then((data) => {
             if (data && data.error) setState({ status: 'error', data: null, error: String(data.error) })
-            else setState({ status: 'ready', data, error: '' })
+            else {
+              try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(CACHE_KEY, JSON.stringify(data)) } catch { /* quota */ }
+              setState({ status: 'ready', data, error: '' })
+            }
           })
-          .catch((error) => setState({ status: 'error', data: null, error: String(error && error.message || error) }))
+          .catch((e) => setState((s) => s.data ? { status: 'ready', data: s.data, error: '' } : { status: 'error', data: null, error: String((e && e.message) || e) }))
       }, [])
 
-      // 通知语义化：kind ok(成功, 2.5s) / err(失败, 6s)，自动清除。
-      // 成功用 role=status，失败用 role=alert，两处都挂 aria-live。
-      const showToast = useCallback((text, kind = 'ok') => {
-        if (toastTimer.current) clearTimeout(toastTimer.current)
-        setToast(String(text))
-        setToastKind(kind === 'err' ? 'err' : 'ok')
-        toastTimer.current = setTimeout(() => setToast(''), kind === 'err' ? 6000 : 2500)
-      }, [])
-
-      useEffect(() => () => {
-        if (toastTimer.current) clearTimeout(toastTimer.current)
-      }, [])
+      useEffect(() => { load() }, [load])
 
       useEffect(() => {
-        load()
-      }, [load])
+        if (typeof document === 'undefined' || !document.addEventListener) return
+        const onKey = (e) => {
+          if (e.key === 'Escape') { setDrawer(null); setModal(null); setOpenMenuPkg(''); setTopMenuOpen(false) }
+        }
+        const onDocClick = () => { setOpenMenuPkg(''); setTopMenuOpen(false) }
+        document.addEventListener('keydown', onKey)
+        document.addEventListener('click', onDocClick)
+        return () => {
+          document.removeEventListener('keydown', onKey)
+          document.removeEventListener('click', onDocClick)
+        }
+      }, [])
 
-      const profiles = useMemo(() => {
-        const list = state.data && Array.isArray(state.data.profiles) ? state.data.profiles : []
-        return list
-      }, [state.data])
+      const data = state.data || {}
+      const profiles = data.profiles || []
+      const metaMap = data.meta || {}
+      const notes = data.notes || {}
+      const savedGroups = data.groups || []
+      const hiddenSet = useMemo(() => new Set(data.hidden || []), [data.hidden])
+      const favSet = useMemo(() => new Set(data.favorites || []), [data.favorites])
+      const profileLabels = data.profileLabels || {}
+      const runningProfile = data.runningProfile || ''
+      const baseline = data.baseline || {}
 
-      const metaMap = useMemo(() => {
-        const m = state.data && state.data.meta && typeof state.data.meta === 'object' ? state.data.meta : {}
-        return m
-      }, [state.data])
+      useEffect(() => {
+        if (!activeProfile && profiles.length) {
+          setActiveProfile(runningProfile && profiles.some((p) => p.name === runningProfile) ? runningProfile : profiles[0].name)
+        }
+      }, [profiles, activeProfile, runningProfile])
 
-      const notes = useMemo(() => {
-        const n = state.data && state.data.notes && typeof state.data.notes === 'object' ? state.data.notes : {}
-        return n
-      }, [state.data])
-
-      const hiddenSet = useMemo(() => {
-        const h = state.data && Array.isArray(state.data.hidden) ? state.data.hidden : []
-        return new Set(h)
-      }, [state.data])
-
-      const groups = useMemo(() => {
-        const g = state.data && Array.isArray(state.data.groups) ? state.data.groups : []
-        return g
-      }, [state.data])
-
-      const kindLabel = (kind) =>
-        kind === 'link' ? t('link') :
-        kind === 'git' ? t('git') :
-        kind === 'file' ? t('file') :
-        kind === 'workspace' ? t('workspace') :
-        kind === 'remote' ? t('remote') : ''
-
-      // 装了某包的 profile 数（升级确认里展示影响面）。
-      const targetsOf = (pkg) => profiles.filter((p) => stateOf(p, pkg) !== 'none').length
-
-      const versionLabel = (kind, version) =>
-        kind === 'semver' || !kind ? (version || '') : kindLabel(kind)
-
-      const packages = useMemo(() => {
-        const map = new Map()
+      // 收集所有包名（含官方基线当 showOfficial=true）
+      const allPackages = useMemo(() => {
+        const set = new Set()
         for (const p of profiles) {
-          for (const pkg of Object.keys(p.deps)) {
-            if (!map.get(pkg)) map.set(pkg, p.deps[pkg])
-          }
-          for (const pkg of p.bundles) {
-            if (!map.get(pkg)) map.set(pkg, p.deps[pkg] || '')
-          }
+          for (const k of Object.keys(p.deps || {})) set.add(k)
+          for (const b of p.bundles || []) set.add(b)
         }
-        return [...map.entries()].map(([pkg, version]) => ({ pkg, version: version || '' }))
-      }, [profiles])
-
-      // 分组归属：pkg -> 组名；组名 -> 组内包序（数组）。
-      const groupOf = useMemo(() => {
-        const m = new Map()
-        for (const g of groups) {
-          for (const pkg of g.packages) {
-            if (!m.has(pkg)) m.set(pkg, g.name)
-          }
+        if (showOfficial) {
+          for (const b of Object.keys(baseline)) set.add(b)
         }
-        return m
-      }, [groups])
+        return [...set].sort((a, b) => a.localeCompare(b))
+      }, [profiles, baseline, showOfficial])
 
-      const groupIndex = useMemo(() => {
-        const m = new Map()
-        groups.forEach((g, i) => m.set(g.name, i))
-        return m
-      }, [groups])
+      const basePackages = useMemo(() => allPackages.filter((pkg) => {
+        if (!showOfficial && isBuiltin(pkg)) return false
+        if (!showHidden && hiddenSet.has(pkg)) return false
+        return true
+      }), [allPackages, showOfficial, showHidden, hiddenSet])
 
-      // 排序：先按组顺序，组内按配置顺序；未分组按包名排最后。
-      const sortedPackages = useMemo(() => {
-        const list = [...packages]
-        const posOf = (pkg) => {
-          const gname = groupOf.get(pkg)
-          if (gname === undefined) return null
-          const g = groups.find((x) => x.name === gname)
-          const idx = g ? g.packages.indexOf(pkg) : -1
-          return { gi: groupIndex.get(gname), pi: idx }
-        }
-        list.sort((a, b) => {
-          const pa = posOf(a.pkg)
-          const pb = posOf(b.pkg)
-          if (pa && pb) {
-            if (pa.gi !== pb.gi) return pa.gi - pb.gi
-            return pa.pi - pb.pi
-          }
-          if (pa) return -1
-          if (pb) return 1
-          return a.pkg.localeCompare(b.pkg)
-        })
-        return list
-      }, [packages, groupOf, groupIndex, groups])
-
-      const shown = useMemo(() => {
+      // 构建分组映射：用户显式分组优先，其次用内置 classify 兜底，最后未分组
+      const sections = useMemo(() => {
         const q = filter.trim().toLowerCase()
-        return sortedPackages.filter((p) => {
-          if (q !== '' && p.pkg.toLowerCase().indexOf(q) < 0) return false
-          if (hiddenSet.has(p.pkg) && !showHidden) return false
+        const focusTarget = tab === 'matrix' && focusProfile ? profiles.find((p) => p.name === focusProfile) : null
+        const visible = basePackages.filter((pkg) => {
+          const m = metaMap[pkg] || {}
+          if (q && !pkg.toLowerCase().includes(q) && !(m.description || '').toLowerCase().includes(q)) return false
+          if (scope === 'fav' && !favSet.has(pkg)) return false
+          if (scope === 'diff' && !hasDiffAcross(profiles, pkg)) return false
+          if (focusTarget && stateOf(focusTarget, pkg) === 'none') return false
           return true
         })
-      }, [sortedPackages, filter, hiddenSet, showHidden])
 
-      // 把 shown 切成 [{group, rows}]，未分组一组 group=null。
-      const groupedRows = useMemo(() => {
-        const out = []
-        let cur = null
-        const push = (gname, row) => {
-          if (cur === null || cur.group !== gname) {
-            cur = { group: gname, rows: [] }
-            out.push(cur)
+        const assigned = new Map()
+        for (const g of savedGroups) {
+          for (const p of g.packages || []) {
+            if (!assigned.has(p)) assigned.set(p, g.name)
           }
-          cur.rows.push(row)
         }
-        for (const p of shown) {
-          const gname = groupOf.get(p.pkg) || null
-          push(gname, p)
+
+        const bucket = new Map()
+        for (const g of savedGroups) bucket.set(g.name, [])
+
+        const autoNames = []
+        for (const pkg of visible) {
+          let gName = assigned.get(pkg)
+          if (!gName) {
+            const key = classify(pkg, metaMap[pkg] || {})
+            gName = key ? t(key) : ''
+          }
+          if (gName) {
+            if (!bucket.has(gName)) { bucket.set(gName, []); autoNames.push(gName) }
+            bucket.get(gName).push(pkg)
+          } else {
+            if (!bucket.has('')) bucket.set('', [])
+            bucket.get('').push(pkg)
+          }
+        }
+
+        const out = []
+        for (const g of savedGroups) {
+          const items = bucket.get(g.name) || []
+          if (q === '' && scope === 'all' && !focusTarget ? true : items.length > 0) {
+            out.push({ id: g.name, name: g.name, items })
+          }
+        }
+        for (const gName of autoNames) {
+          const items = bucket.get(gName) || []
+          if (items.length > 0) out.push({ id: gName, name: gName, items })
+        }
+        const ungrouped = bucket.get('') || []
+        if (ungrouped.length > 0 || (q === '' && scope === 'all' && !focusTarget)) {
+          out.push({ id: '', name: t('ungrouped'), items: ungrouped })
         }
         return out
-      }, [shown, groupOf])
+      }, [basePackages, tab, filter, scope, focusProfile, savedGroups, metaMap, favSet, profiles])
 
-      const startEdit = (pkg) => {
-        cancelledRef.current = false
-        setEditingPkg(pkg)
-        setDraft(notes[pkg] || '')
-      }
+      const patchState = useCallback((nextData) => {
+        if (nextData) setState({ status: 'ready', data: nextData, error: '' })
+      }, [])
 
-      // 原地编辑：Enter/blur 保存、Esc 取消。Esc 先置 cancelledRef 再收起编辑框，
-      // 否则失焦的 blur 会把刚取消的内容又存回去。savingNote 期间不重入。
-      const cancelEdit = () => {
-        cancelledRef.current = true
-        setEditingPkg('')
-        setDraft('')
-        setSavingNote(false)
-      }
-
-      const saveNote = (pkg) => {
-        if (savingRef.current || cancelledRef.current) return
-        savingRef.current = true
-        setSavingNote(true)
-        fetch(ROUTE + 'note', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ pkg, text: draft }),
-        })
-          .then((res) => res.json())
-          .then((data) => {
-            if (data && data.error) showToast(String(data.error), 'err')
-            else if (data && data.notes) {
-              setState((prev) => ({ ...prev, data: { ...prev.data, notes: data.notes } }))
-              // 只收起自己这一格：失焦保存期间用户可能已经点开另一行的编辑框，
-              // 无条件清空会把新打开的编辑器一起关掉。
-              setEditingPkg((cur) => (cur === pkg ? '' : cur))
-              setDraft((cur) => (cur === draft ? '' : cur))
-            } else showToast(t('failed'), 'err')
-          })
-          .catch((error) => showToast(String(error && error.message || error), 'err'))
-          .finally(() => {
-            savingRef.current = false
-            setSavingNote(false)
-          })
-      }
-
-      const toggle = useCallback(
-        (profile, pkg, kind) => {
-          const key = profile + '|' + pkg
-          // 安装 = 危险动作（会装包+挂载），两段式确认：首点进入确认态，5s 超时还原，再点才执行。
-          if (kind === 'none') {
-            if (pendingInstall !== key) {
-              setPendingInstall(key)
-              setToast('')
-              setTimeout(() => {
-                setPendingInstall((cur) => (cur === key ? '' : cur))
-              }, 5000)
-              return
-            }
-            setPendingInstall('')
-            setBusy(key)
-            setToast('')
-            fetch(ROUTE + 'fill', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ pkg, profiles: [profile], version: undefined }),
-            })
-              .then((res) => res.json())
-              .then((data) => {
-                if (data && Array.isArray(data.state)) {
-                  setState({ status: 'ready', data: data, error: '' })
-                } else if (data && data.state) {
-                  setState({ status: 'ready', data: data.state, error: '' })
-                }
-                if (data && data.ok === false) {
-                  const bad = (data.results || []).filter((r) => !r.ok).map((r) => r.profile + ': ' + r.message)
-                  showToast(t('failed') + ' ' + (bad.join(' · ') || ''), 'err')
-                } else if (data && !data.error) {
-                  showToast(t('toastOk'))
-                }
-              })
-              .catch((error) => showToast(String(error && error.message || error), 'err'))
-              .finally(() => setBusy(''))
-            return
-          }
-          setBusy(key)
-          setToast('')
-          fetch(ROUTE + 'mount', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ profile, pkg, mounted: kind === 'off' }),
-          })
-            .then((res) => res.json())
-            .then((data) => {
-              if (data && data.error) showToast(String(data.error), 'err')
-              else {
-                showToast(t('toastOk'))
-                load()
-              }
-            })
-            .catch((error) => showToast(String(error && error.message || error), 'err'))
-            .finally(() => setBusy(''))
-        },
-        [load, pendingInstall],
-      )
-
-      const persistGroups = (next) => {
-        const prev = groups
-        setState((s) => ({ ...s, data: { ...s.data, groups: next } }))
-        fetch(ROUTE + 'groups', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ groups: next }),
-        })
-          .then((res) => res.json())
-          .then((data) => {
-            if (data && data.error) {
-              showToast(String(data.error), 'err')
-              setState((s) => ({ ...s, data: { ...s.data, groups: prev } }))
-            } else if (data && data.groups) {
-              setState((s) => ({ ...s, data: { ...s.data, groups: data.groups } }))
-            }
-          })
-          .catch((error) => {
-            showToast(String(error && error.message || error), 'err')
-            setState((s) => ({ ...s, data: { ...s.data, groups: prev } }))
-          })
-      }
-
-      const moveGroup = (gname, delta) => {
-        const i = groups.findIndex((g) => g.name === gname)
-        const j = i + delta
-        if (i < 0 || j < 0 || j >= groups.length) return
-        const next = [...groups]
-        const tmp = next[i]
-        next[i] = next[j]
-        next[j] = tmp
-        persistGroups(next)
-      }
-
-      const renameGroup = (gname, name) => {
-        const clean = name.trim()
-        if (clean === '' || clean.length > 40) return
-        if (groups.some((g) => g.name === clean && g.name !== gname)) {
-          showToast(t('failed'), 'err')
-          return
+      const doToggleMount = useCallback(async (profileName, pkg, mounted) => {
+        try {
+          await apiPost('mount', { profile: profileName, pkg, mounted })
+          showToast(profileName + (mounted ? '：已启用 ' : '：已停用 ') + pkg + (profileName === runningProfile ? '（重启生效）' : ''))
+          load()
+        } catch (e) {
+          showToast(String(e.message || e), 'err')
         }
-        persistGroups(groups.map((g) => (g.name === gname ? { ...g, name: clean } : g)))
-        setRenamingGroup('')
-        setRenameDraft('')
+      }, [load, runningProfile, showToast])
+
+      const doFillOne = useCallback(async (pkg, targetProfiles) => {
+        setBusy(true)
+        try {
+          let spec
+          for (const pr of profiles) {
+            if (pr.deps && typeof pr.deps[pkg] === 'string' && pr.deps[pkg]) { spec = pr.deps[pkg]; break }
+          }
+          const res = await apiPost('fill', { pkg, profiles: targetProfiles, ...(spec ? { version: spec } : {}) })
+          if (res.state) patchState(res.state)
+          else load()
+          if (res.ok === false) {
+            const msg = (res.results || []).filter((r) => !r.ok).map((r) => r.profile + ': ' + r.message).join(' · ')
+            showToast(msg || t('failed'), 'err')
+          } else {
+            showToast('已装入 ' + pkg)
+          }
+        } catch (e) {
+          showToast(String(e.message || e), 'err')
+        } finally {
+          setBusy(false)
+        }
+      }, [load, patchState, profiles, showToast])
+
+      const doUninstall = useCallback(async (pkg, targetProfiles) => {
+        setBusy(true)
+        try {
+          const res = await apiPost('uninstall', { pkg, profiles: targetProfiles })
+          if (res.state) patchState(res.state)
+          else load()
+          if (res.ok === false) {
+            const msg = (res.results || []).filter((r) => !r.ok).map((r) => r.profile + ': ' + r.message).join(' · ')
+            showToast(msg || t('failed'), 'err')
+          } else {
+            showToast('已彻底卸载 ' + pkg)
+          }
+        } catch (e) {
+          showToast(String(e.message || e), 'err')
+        } finally {
+          setBusy(false)
+        }
+      }, [load, patchState, showToast])
+
+      const doToggleFav = useCallback(async (pkg) => {
+        const next = !favSet.has(pkg)
+        try {
+          const res = await apiPost('favorite', { pkg, favorite: next })
+          setState((s) => s.data ? { ...s, data: { ...s.data, favorites: res.favorites } } : s)
+          showToast(next ? '已标为好用：' + pkg : '已取消标记')
+        } catch (e) {
+          showToast(String(e.message || e), 'err')
+        }
+      }, [favSet, showToast])
+
+      const doToggleHide = useCallback(async (pkg) => {
+        const next = !hiddenSet.has(pkg)
+        try {
+          const res = await apiPost('hide', { pkg, hidden: next })
+          setState((s) => s.data ? { ...s, data: { ...s.data, hidden: res.hidden } } : s)
+          showToast(next ? '已屏蔽 ' + pkg : '已恢复显示 ' + pkg)
+        } catch (e) {
+          showToast(String(e.message || e), 'err')
+        }
+      }, [hiddenSet, showToast])
+
+      const persistGroupMove = useCallback(async (pkgs, targetGroupName) => {
+        const moveSet = new Set(pkgs)
+        const nextGroups = savedGroups.map((g) => ({
+          name: g.name,
+          packages: (g.packages || []).filter((p) => !moveSet.has(p)),
+        }))
+        if (targetGroupName) {
+          let target = nextGroups.find((g) => g.name === targetGroupName)
+          if (!target) {
+            target = { name: targetGroupName, packages: [] }
+            nextGroups.push(target)
+          }
+          for (const p of pkgs) {
+            if (!target.packages.includes(p)) target.packages.push(p)
+          }
+        }
+        try {
+          const res = await apiPost('groups', { groups: nextGroups })
+          setState((s) => s.data ? { ...s, data: { ...s.data, groups: res.groups } } : s)
+          showToast(targetGroupName ? '已移入「' + targetGroupName + '」' : '已移至未分组')
+        } catch (e) {
+          showToast(String(e.message || e), 'err')
+        }
+      }, [savedGroups, showToast])
+
+      const openDetailDrawer = useCallback(async (pkg) => {
+        setOpenMenuPkg('')
+        setDrawer({ kind: 'detail', pkg, loading: true, detail: null, noteDraft: notes[pkg] || '' })
+        try {
+          const detail = await apiPost('detail', { pkg })
+          setDrawer((cur) => (cur && cur.kind === 'detail' && cur.pkg === pkg ? { ...cur, loading: false, detail } : cur))
+        } catch (e) {
+          setDrawer((cur) => (cur && cur.kind === 'detail' && cur.pkg === pkg ? { ...cur, loading: false, error: String(e.message || e) } : cur))
+        }
+      }, [notes])
+
+      const runAiCompare = useCallback(async (pkgs, focus) => {
+        if (!pkgs.length) return
+        setDrawer({ kind: 'ai', pkgs: [...pkgs], focus: focus || 'balance', loading: true, result: null })
+        try {
+          const result = await apiPost('ai-compare', { pkgs, focus: focus || 'balance' })
+          setDrawer((cur) => (cur && cur.kind === 'ai' ? { ...cur, loading: false, result } : cur))
+        } catch (e) {
+          setDrawer((cur) => (cur && cur.kind === 'ai' ? { ...cur, loading: false, result: { ok: false, error: String(e.message || e) } } : cur))
+        }
+      }, [])
+
+      const handleCellClick = useCallback((pkg, pr) => {
+        const st = stateOf(pr, pkg)
+        if (st === 'on') doToggleMount(pr.name, pkg, false)
+        else if (st === 'off') doToggleMount(pr.name, pkg, true)
+        else {
+          setModal({
+            title: '装入并启用 ' + pkg,
+            desc: '目标 Profile：' + pr.name + (profileLabels[pr.name] ? '（' + profileLabels[pr.name] + '）' : '') + '。将执行 dsh plugin add 并启用。',
+            actionLabel: '确认装入',
+            onConfirm: async () => { setModal(null); await doFillOne(pkg, [pr.name]) },
+          })
+        }
+      }, [doFillOne, doToggleMount, profileLabels])
+
+      const openSyncModal = useCallback((pkgs) => {
+        setOpenMenuPkg('')
+        setModal({
+          kind: 'sync',
+          pkgs,
+          targets: new Set(profiles.map((p) => p.name)),
+        })
+      }, [profiles])
+
+      const executeSync = useCallback(async (pkgs, targetList) => {
+        setModal(null)
+        setBusy(true)
+        try {
+          for (const pkg of pkgs) {
+            const needFill = []
+            for (const pName of targetList) {
+              const pr = profiles.find((x) => x.name === pName)
+              if (!pr) continue
+              const st = stateOf(pr, pkg)
+              if (st === 'off') await apiPost('mount', { profile: pName, pkg, mounted: true })
+              else if (st === 'none') needFill.push(pName)
+            }
+            if (needFill.length) await doFillOne(pkg, needFill)
+          }
+          load()
+          showToast('同步完成')
+        } catch (e) {
+          showToast(String(e.message || e), 'err')
+        } finally {
+          setBusy(false)
+        }
+      }, [doFillOne, load, profiles, showToast])
+
+      const renderStateCell = (pkg, pr) => {
+        const st = stateOf(pr, pkg)
+        if (st === 'on') {
+          return h('button', {
+            type: 'button', className: 'cxpStBtn on', title: '已启用 · 点击停用',
+            onClick: () => handleCellClick(pkg, pr),
+          }, h('span', { className: 'cxpStDot on' }), t('on'))
+        }
+        if (st === 'off') {
+          return h('button', {
+            type: 'button', className: 'cxpStBtn off', title: '已停用 · 点击启用',
+            onClick: () => handleCellClick(pkg, pr),
+          }, h('span', { className: 'cxpStDot off' }), t('off'))
+        }
+        return h('button', {
+          type: 'button', className: 'cxpStBtn none', title: '未安装 · 点击装入',
+          onClick: () => handleCellClick(pkg, pr),
+        }, h('span', { className: 'lblIdle' }, t('none')), h('span', { className: 'lblHover' }, t('mountHover')))
       }
 
-      const deleteGroup = (gname) => {
-        persistGroups(groups.filter((g) => g.name !== gname))
-      }
-
-      const toggleCollapse = (gname) => {
-        setCollapsed((prev) => {
+      const toggleSelect = (pkg) => {
+        setSelectedPkgs((prev) => {
           const next = new Set(prev)
-          if (next.has(gname)) next.delete(gname)
-          else next.add(gname)
+          if (next.has(pkg)) next.delete(pkg)
+          else next.add(pkg)
           return next
         })
       }
 
-      // 拉第三方包的最新版本，与本地 real 版本比对。官方包 meta.repo 是 monorepo
-      // deepseek-harness，不参与升级判断；无 repo 的 link:/file: 引用也不比。
-      const checkVersions = () => {
-        const targets = packages
-          .map((p) => p.pkg)
-          .filter((pkg) => !pkg.startsWith('@deepseek-ai/') && (metaMap[pkg] || {}).repo)
-        if (targets.length === 0) {
-          showToast(t('noUpgradable'), 'err')
-          return
-        }
-        setVersionLoading(true)
-        setToast('')
-        fetch(ROUTE + 'versions', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ pkgs: targets }),
-        })
-          .then((res) => res.json())
-          .then((data) => {
-            if (data && data.error) showToast(String(data.error), 'err')
-            else if (data && data.rows) setVersionRows(data.rows)
-            else showToast(t('failed'), 'err')
-          })
-          .catch((error) => showToast(String(error && error.message || error), 'err'))
-          .finally(() => setVersionLoading(false))
-      }
-
-      // 升级：对装了该包的所有 profile 发 fill pkg@latest。fill 走 dsh plugin add，
-      // 会改写这些 profile 的 dependencies，纯 host 侧操作，完成后整表重载。
-      const upgradePkg = (pkg, latest) => {
-        const targets = profiles.filter((p) => stateOf(p, pkg) !== 'none').map((p) => p.name)
-        if (targets.length === 0) {
-          showToast(t('failed'), 'err')
-          return
-        }
-        // 升级同样两段式：首点确认（提示目标数），再点才执行。
-        if (pendingUpgrade !== pkg) {
-          setPendingUpgrade(pkg)
-          setToast('')
-          setTimeout(() => {
-            setPendingUpgrade((cur) => (cur === pkg ? '' : cur))
-          }, 5000)
-          return
-        }
-        setPendingUpgrade('')
-        setBusy('upgrade|' + pkg)
-        setToast('')
-        fetch(ROUTE + 'fill', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ pkg, profiles: targets, version: latest }),
-        })
-          .then((res) => res.json())
-          .then((data) => {
-            if (data && data.error) showToast(String(data.error), 'err')
-            else if (data && data.ok === false) {
-              const bad = (data.results || []).filter((r) => !r.ok).map((r) => r.profile + ': ' + r.message)
-              showToast(t('failed') + ' ' + (bad.join(' · ') || ''), 'err')
-            } else {
-              showToast(t('toastOk'))
-            }
-            if (data && data.state) setState({ status: 'ready', data: data.state, error: '' })
-            else load()
-          })
-          .catch((error) => showToast(String(error && error.message || error), 'err'))
-          .finally(() => {
-            setBusy('')
-            setVersionRows(null)
-          })
-      }
-
-      const autoGroup = () => {
-        const next = groups.map((g) => ({ ...g, packages: [...g.packages] }))
-        const indexOf = (name) => next.findIndex((g) => g.name === name)
-        let changed = false
-        for (const { pkg } of packages) {
-          if (groupOf.get(pkg) !== undefined) continue
-          const key = classify(pkg, metaMap[pkg] || {})
-          if (!key) continue
-          const name = t(key)
-          const gi = indexOf(name)
-          const group = gi >= 0 ? next[gi] : { name, packages: [] }
-          if (group.packages.indexOf(pkg) < 0) {
-            group.packages.push(pkg)
-            changed = true
+      const toggleGroupSelect = (items) => {
+        const allSel = items.length > 0 && items.every((p) => selectedPkgs.has(p))
+        setSelectedPkgs((prev) => {
+          const next = new Set(prev)
+          for (const p of items) {
+            if (allSel) next.delete(p)
+            else next.add(p)
           }
-          if (gi >= 0) next[gi] = group
-          else next.push(group)
-        }
-        if (changed) persistGroups(next)
-      }
-
-      const addGroup = () => {
-        const clean = newGroupName.trim()
-        if (clean === '' || clean.length > 40) return
-        if (groups.some((g) => g.name === clean)) {
-          showToast(t('failed'), 'err')
-          return
-        }
-        persistGroups([...groups, { name: clean, packages: [] }])
-        setNewGroupName('')
-        setAddingGroup(false)
-      }
-
-      const setGroupOfPkg = (pkg, gname) => {
-        const next = groups.map((g) => {
-          const pkgs = g.packages.filter((p) => p !== pkg)
-          if (g.name === gname) pkgs.push(pkg)
-          return { ...g, packages: pkgs }
+          return next
         })
-        persistGroups(next)
       }
 
-      const toggleHide = (pkg) => {
-        const hidden = hiddenSet.has(pkg)
-        setState((s) => {
-          const h = new Set(s.data.hidden || [])
-          if (hidden) h.delete(pkg)
-          else h.add(pkg)
-          return { ...s, data: { ...s.data, hidden: [...h] } }
-        })
-        fetch(ROUTE + 'hide', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ pkg, hidden: !hidden }),
-        })
-          .then((res) => res.json())
-          .then((data) => {
-            if (data && data.error) showToast(String(data.error), 'err')
-            else if (data && data.hidden) setState((s) => ({ ...s, data: { ...s.data, hidden: data.hidden } }))
-          })
-          .catch((error) => showToast(String(error && error.message || error), 'err'))
+      const overlapHint = (items) => {
+        if (items.length < 2) return ''
+        const hits = profiles.filter((pr) => items.filter((pkg) => stateOf(pr, pkg) === 'on').length >= 2).map((pr) => pr.name)
+        return hits.length ? hits.join('、') + ' 同时启用多个' : ''
       }
 
-      const head = h(
-        'div',
-        { className: 'cxpHead' },
-        h(
-          'div',
-          { className: 'cxpHeadText' },
-          h('h2', { className: 'cxpTitle' }, t('title')),
-          h('p', { className: 'cxpDesc' }, t('desc')),
-        ),
-        h(
-          'button',
-          // 次级样式：整页只留「检查更新」一个主按钮，刷新是日常操作不该抢焦点。
-          { className: 'cxpBtn cxpSecondary', type: 'button', onClick: load, disabled: state.status === 'loading', title: t('refresh') },
-          state.status === 'loading' && state.data ? h('span', { className: 'cxpSpin' }) : h(RefreshIcon, { size: 13 }),
-          t('refresh'),
-        ),
-      )
+      /* ---- Render Matrix ---- */
+      const renderMatrix = () => {
+        const totalVis = sections.reduce((acc, s) => acc + s.items.length, 0)
+        return h('div', { className: 'cxpPanel' },
+          h('div', { className: 'cxpToolbar' },
+            h('div', { className: 'cxpToolL' },
+              h('div', { className: 'cxpSearch' },
+                h(SearchIcon),
+                h('input', {
+                  value: filter,
+                  placeholder: t('searchPlaceholder'),
+                  onChange: (e) => setFilter(e.target.value),
+                })),
+              h('div', { className: 'cxpPills' },
+                h('button', { type: 'button', className: 'cxpPill' + (scope === 'all' ? ' active' : ''), onClick: () => setScope('all') },
+                  t('filterAll'), h('span', { className: 'cxpPillNum' }, basePackages.length)),
+                h('button', { type: 'button', className: 'cxpPill' + (scope === 'fav' ? ' active' : ''), onClick: () => setScope('fav') },
+                  '★ ' + t('filterFav'), h('span', { className: 'cxpPillNum' }, basePackages.filter((p) => favSet.has(p)).length)),
+                h('button', { type: 'button', className: 'cxpPill' + (scope === 'diff' ? ' active' : ''), onClick: () => setScope('diff') },
+                  t('filterDiff'), h('span', { className: 'cxpPillNum' }, basePackages.filter((p) => hasDiffAcross(profiles, p)).length)),
+                focusProfile ? h('button', {
+                  type: 'button', className: 'cxpPill active',
+                  style: { background: 'var(--cxp-pri-t)', color: 'var(--cxp-pri-h)', borderColor: 'var(--cxp-pri)' },
+                  title: '点击返回查看全部 Profile',
+                  onClick: () => setFocusProfile(''),
+                }, '仅看 ' + focusProfile + ' ×') : null)),
+            h('div', { className: 'cxpToolR' },
+              h('span', { className: 'cxpHintText' }, '点 Profile 列名可单独筛选 · ' + t('hintBar')))),
 
-      if (state.status === 'loading' && state.data === null) {
-        // 骨架屏：结构与真实表格一致（首列包名 + N 个 profile 列），加载完直接换上内容。
-        return h(
-          'div',
-          { className: 'cxp' },
-          head,
-          h(
-            'div',
-            { className: 'cxpBody' },
-            h(
-              'table',
-              { className: 'cxpTable cxpSkelTable', 'aria-busy': 'true', 'aria-label': t('loading') },
+          h('div', { className: 'cxpTableWrap' },
+            h('table', { className: 'cxpMatrix' },
+              h('thead', null,
+                h('tr', null,
+                  h('th', { className: 'sticky' }, t('pluginCol')),
+                  profiles.map((pr) => {
+                    const onCount = basePackages.filter((p) => stateOf(pr, p) === 'on').length
+                    const isLive = pr.name === runningProfile
+                    const isFocused = focusProfile === pr.name
+                    return h('th', { key: pr.name },
+                      h('button', {
+                        type: 'button',
+                        className: 'cxpPHeadBtn' + (isFocused ? ' active' : ''),
+                        title: isFocused ? '再次点击取消筛选' : '只显示 ' + pr.name + ' 中的插件',
+                        onClick: () => setFocusProfile((cur) => (cur === pr.name ? '' : pr.name)),
+                      },
+                        h('div', { className: 'cxpPHeadTop' },
+                          isLive ? h('span', { className: 'cxpLiveDot', title: t('running') }) : null,
+                          h('span', null, pr.name)),
+                        h('div', { className: 'cxpPHeadSub' }, (profileLabels[pr.name] ? profileLabels[pr.name] + ' · ' : '') + onCount)))
+                  }),
+                  h('th', { style: { width: 78 } }))),
               h('tbody', null,
-                [0, 1, 2, 3, 4].map((r) =>
-                  h('tr', { key: r },
-                    h('td', { className: 'cxpPkgCell' }, h('span', { className: 'cxpSkelBar' })),
-                    [0, 1, 2].map((c) => h('td', { key: c, className: 'cxpCol' }, h('span', { className: 'cxpSkelBar' }))),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        )
-      }
-      if (state.status === 'error') {
-        return h(
-          'div',
-          { className: 'cxp' },
-          head,
-          h(
-            'div',
-            { className: 'cxpEmpty' },
-            h('span', { className: 'cxpEmptyIcon' }, h(XIcon, { size: 26 })),
-            h('span', { className: 'cxpEmptyText cxpErr' }, state.error),
-            h('button', { className: 'cxpBtn cxpPrimary', type: 'button', onClick: load }, t('retry')),
-          ),
-        )
-      }
-      if (profiles.length === 0) {
-        return h('div', { className: 'cxp' }, head, h('div', { className: 'cxpEmpty' },
-          h('span', { className: 'cxpEmptyIcon' }, h(GridIcon, { size: 28 })),
-          h('span', { className: 'cxpEmptyText' }, t('noProfiles'))))
-      }
-
-      const colCount = profiles.length + 1
-
-      const renderPkgRow = (pkg, version) => {
-        const meta = metaMap[pkg] || {}
-        const noteRaw = typeof notes[pkg] === 'string' ? notes[pkg] : ''
-        const noteParsed = parseNote(noteRaw)
-        const noteText = noteParsed.text
-        const kind = meta.versionKind
-        const vLabel = versionLabel(kind, version)
-        const repoHref = typeof meta.repo === 'string' && meta.repo !== '' ? meta.repo : null
-        const homepageHref = typeof meta.homepage === 'string' && meta.homepage !== '' ? meta.homepage : null
-        const fallbackHref = repoHref || homepageHref
-        const editing = editingPkg === pkg
-        const isHidden = hiddenSet.has(pkg)
-        const isLong = noteText.length > 40
-        const expanded = expandedPkg === pkg
-        const curGroup = groupOf.get(pkg) || ''
-        const cells = profiles.map((profile) => {
-          const cellKind = stateOf(profile, pkg)
-          const key = profile.name + '|' + pkg
-          const working = busy === key
-          const confirming = pendingInstall === key
-          const hint = cellKind === 'on' ? t('hintOn') : cellKind === 'off' ? t('hintOff') : t('hintNone')
-          const label = confirming ? t('confirmInstall') : working ? t('busy') : cellKind === 'on' ? t('on') : cellKind === 'off' ? t('off') : t('none')
-          return h(
-            'td',
-            { key: profile.name, className: 'cxpCol' },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'cxpCell ' + cellKind + (confirming ? ' confirm' : ''),
-                title: profile.name + ' · ' + (confirming ? t('confirmInstall') : hint),
-                'aria-label': profile.name + ' · ' + (confirming ? t('confirmInstall') : hint),
-                disabled: working,
-                onClick: () => toggle(profile.name, pkg, cellKind),
-              },
-              working ? h('span', { className: 'cxpSpin' }) : h('span', { className: 'cxpDot' }),
-              label,
-            ),
-          )
-        })
-        const noteLine = editing
-          ? h(
-              'div',
-              { className: 'cxpNoteEdit' },
-              h('textarea', {
-                className: 'cxpNoteText',
-                rows: 2,
-                maxLength: NOTE_MAX,
-                autoFocus: true,
-                spellCheck: false,
-                value: draft,
-                onFocus: (event) => event.target.select(),
-                onChange: (event) => setDraft(event.target.value),
-                onKeyDown: (event) => {
-                  if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault()
-                    saveNote(pkg)
-                  } else if (event.key === 'Escape') {
-                    event.preventDefault()
-                    cancelEdit()
-                  }
-                },
-                onBlur: () => {
-                  // 失焦即保存（原地编辑约定）；Esc 已经先把 cancelledRef 置位，不会被这里覆盖。
-                  saveNote(pkg)
-                },
-              }),
-              h('span', { className: 'cxpNoteCount', 'aria-hidden': 'true' }, draft.length + '/' + NOTE_MAX),
-              h('span', { className: 'cxpNoteHint' }, t('editHint')),
-            )
-          : noteRaw === ''
-            ? h('button', { className: 'cxpNoteEmpty', type: 'button', onClick: () => startEdit(pkg) }, t('notePlaceholder'))
-            : noteText === ''
-              ? null
-              : isLong && !expanded
-                ? h('button', { className: 'cxpPkgNote', type: 'button', onClick: () => setExpandedPkg(pkg) }, noteText, ' ', h('span', { className: 'cxpKind' }, t('expand')))
-                : isLong && expanded
-                  ? h('button', { className: 'cxpPkgNote cxpExpanded', type: 'button', onClick: () => setExpandedPkg('') }, noteText, ' ', h('span', { className: 'cxpKind' }, t('collapse')))
-                  : h('span', { className: 'cxpPkgNote' }, noteText)
-        const noteShots = editing || noteParsed.images.length === 0
-          ? null
-          : h(
-              'div',
-              { className: 'cxpNoteShots' },
-              noteParsed.images.map((src, i) => h('a', {
-                key: i,
-                className: 'cxpNoteShot',
-                href: src,
-                target: '_blank',
-                rel: 'noopener noreferrer',
-                title: src,
-              }, h('img', { src, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }))),
-            )
-        const groupOptions = [
-          h('option', { key: '', value: '' }, t('ungrouped')),
-          ...groups.map((g) => h('option', { key: g.name, value: g.name }, g.name)),
-        ]
-        const vRow = versionRows ? versionRows[pkg] : null
-        const upgrading = pendingUpgrade === pkg
-        const vBadge =
-          vRow && vRow.state === 'outdated'
-            ? h('button', { className: 'cxpKind cxpOutdated cxpUpgradeBtn' + (upgrading ? ' confirm' : ''), type: 'button', disabled: busy === 'upgrade|' + pkg, title: (vRow.current || '') + ' → ' + vRow.latest + ' · ' + t('upgradePkg'), onClick: () => upgradePkg(pkg, vRow.latest) }, upgrading ? t('confirmUpgrade', targetsOf(pkg).length) : t('outdated') + ' ' + vRow.latest + ' ↑')
-            : vRow && vRow.state === 'current'
-              ? h('span', { className: 'cxpKind cxpCurrent', title: vRow.latest }, t('current'))
-              : vRow && vRow.latest
-                ? h('span', { className: 'cxpKind cxpUnknown', title: vRow.latest }, t('versionCol') + ': ' + vRow.latest)
-                : null
-        return h(
-          'tr',
-          { key: pkg, className: isHidden ? 'cxpRowHidden' : '' },
-          h(
-            'td',
-            { className: 'cxpPkgCell' },
-            h(
-              'div',
-              { className: 'cxpPkgLine' },
-              fallbackHref
-                ? h(
-                    'a',
-                    {
-                      className: 'cxpPkgName',
-                      href: fallbackHref,
-                      target: '_blank',
-                      rel: 'noopener noreferrer',
-                      title: t('repo') + ': ' + fallbackHref,
-                      'aria-label': t('repo') + ': ' + pkg,
+                sections.map((sec) => {
+                  const isCol = Boolean(collapsed[sec.id])
+                  const selN = sec.items.filter((p) => selectedPkgs.has(p)).length
+                  const allSel = sec.items.length > 0 && selN === sec.items.length
+                  const someSel = selN > 0 && !allSel
+                  const hint = overlapHint(sec.items)
+                  return [
+                    h('tr', {
+                      key: 'grp-' + sec.id,
+                      className: 'cxpGrpRow' + (dropGroup === sec.id ? ' dropOver' : ''),
+                      onDragOver: (e) => { if (!dragPkg) return; e.preventDefault(); setDropGroup(sec.id) },
+                      onDrop: (e) => {
+                        e.preventDefault()
+                        const pkg = dragPkg || (e.dataTransfer && e.dataTransfer.getData('text/plain'))
+                        setDragPkg(''); setDropGroup(null)
+                        if (pkg) persistGroupMove([pkg], sec.id)
+                      },
                     },
-                    pkg,
-                  )
-                : h('span', { className: 'cxpPkgName' }, pkg),
-              vBadge,
-              vLabel ? h('span', { className: 'cxpKind', title: version || '' }, vLabel) : null,
-              isHidden ? h('span', { className: 'cxpBadge' }, t('hiddenBadge')) : null,
-              h('select', {
-                className: 'cxpGroupSelect',
-                value: curGroup,
-                title: t('group'),
-                onChange: (event) => setGroupOfPkg(pkg, event.target.value),
-              }, groupOptions),
-              h(
-                'button',
-                {
-                  className: 'cxpHideBtn',
-                  type: 'button',
-                  title: t('hide'),
-                  'aria-label': t('hide') + ': ' + pkg,
-                  onClick: () => toggleHide(pkg),
-                },
-                isHidden ? h(EyeOffIcon, { size: 13 }) : h(EyeIcon, { size: 13 }),
-              ),
-              h(
-                'button',
-                {
-                  className: 'cxpEditBtn',
-                  type: 'button',
-                  title: t('note'),
-                  'aria-label': t('note') + ': ' + pkg,
-                  onClick: () => startEdit(pkg),
-                },
-                h(EditIcon, { size: 13 }),
-              ),
-            ),
-            noteLine,
-            noteShots,
-          ),
-          cells,
-        )
+                      h('td', { colSpan: profiles.length + 2 },
+                        h('div', { className: 'cxpGrpBar' },
+                          h('div', { className: 'cxpGrpL' },
+                            sec.items.length ? h(VCheck, { checked: allSel, indet: someSel, title: '全选/取消本组', onClick: () => toggleGroupSelect(sec.items) }) : null,
+                            h('button', {
+                              type: 'button', className: 'cxpGrpBtn',
+                              onClick: () => setCollapsed((c) => ({ ...c, [sec.id]: !c[sec.id] })),
+                            }, h('span', null, isCol ? '▸' : '▾'), h('span', null, sec.name), h('span', { className: 'cxpGrpCnt' }, sec.items.length)),
+                            hint ? h('span', { className: 'cxpGrpNote' }, h('span', { className: 'cxpDotWarn' }), hint) : null)))),
+                    ...(isCol ? [] : sec.items.map((pkg) => {
+                      const m = metaMap[pkg] || {}
+                      const isSel = selectedPkgs.has(pkg)
+                      const isFav = favSet.has(pkg)
+                      const isHidden = hiddenSet.has(pkg)
+                      const missN = profiles.filter((pr) => stateOf(pr, pkg) !== 'on').length
+                      return h('tr', {
+                        key: pkg,
+                        className: 'cxpRow' + (isSel ? ' selected' : '') + (dragPkg === pkg ? ' dragging' : '') + (isHidden ? ' hiddenPkg' : ''),
+                        draggable: true,
+                        onDragStart: (e) => { setDragPkg(pkg); if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', pkg) } },
+                        onDragEnd: () => { setDragPkg(''); setDropGroup(null) },
+                        onDragOver: (e) => { if (!dragPkg) return; e.preventDefault(); setDropGroup(sec.id) },
+                        onDrop: (e) => {
+                          e.preventDefault()
+                          const dropped = dragPkg || (e.dataTransfer && e.dataTransfer.getData('text/plain'))
+                          setDragPkg(''); setDropGroup(null)
+                          if (dropped && dropped !== pkg) persistGroupMove([dropped], sec.id)
+                        },
+                      },
+                        h('td', { className: 'sticky' },
+                          h('div', { className: 'cxpPkgCell' },
+                            h(VCheck, { checked: isSel, title: '选择用于 AI 对比或批量操作', onClick: () => toggleSelect(pkg) }),
+                            h('span', { className: 'cxpGrip', title: '按住拖入其他分组' }, h(GripIcon)),
+                            h('button', {
+                              type: 'button', className: 'cxpStar' + (isFav ? ' on' : ''),
+                              title: isFav ? '取消好用标记' : '标为好用',
+                              onClick: () => doToggleFav(pkg),
+                            }, h(StarIcon, { filled: isFav })),
+                            h('div', { className: 'cxpPkgInfo' },
+                              h('div', { className: 'cxpPkgNameRow' },
+                                h('button', { type: 'button', className: 'cxpPkgName', onClick: () => openDetailDrawer(pkg), title: '点击在 DSH 内看介绍' }, pkg),
+                                isBuiltin(pkg) ? h('span', { className: 'cxpMiniTag' }, '官方') : null),
+                              m.description ? h('div', { className: 'cxpPkgSub', title: m.description }, m.description) : null))),
+                        profiles.map((pr) => h('td', { key: pr.name }, renderStateCell(pkg, pr))),
+                        h('td', null,
+                          h('div', { className: 'cxpRowActs', onClick: (e) => e.stopPropagation() },
+                            missN > 0 ? h('button', { type: 'button', className: 'cxpHoverAct', onClick: () => openSyncModal([pkg]) }, t('sync')) : null,
+                            h('button', {
+                              type: 'button', className: 'cxpDotsBtn',
+                              onClick: () => setOpenMenuPkg((cur) => (cur === pkg ? '' : pkg)),
+                            }, '⋯'),
+                            openMenuPkg === pkg ? h('div', { className: 'cxpMenu' },
+                              h('button', { type: 'button', className: 'cxpMenuItem', onClick: () => openDetailDrawer(pkg) }, t('viewDetail')),
+                              h('button', { type: 'button', className: 'cxpMenuItem', onClick: () => openSyncModal([pkg]) }, t('syncToProfiles')),
+                              h('button', { type: 'button', className: 'cxpMenuItem', onClick: () => { setOpenMenuPkg(''); setModal({ kind: 'move', pkgs: [pkg], target: sec.id }) } }, t('moveToGroup')),
+                              h('button', { type: 'button', className: 'cxpMenuItem', onClick: () => { setOpenMenuPkg(''); doToggleHide(pkg) } }, isHidden ? t('unhidePkg') : t('hidePkg')),
+                              !isBuiltin(pkg) ? h('div', { className: 'cxpMenuSep' }) : null,
+                              !isBuiltin(pkg) ? h('button', {
+                                type: 'button', className: 'cxpMenuItem danger',
+                                onClick: () => {
+                                  setOpenMenuPkg('')
+                                  const installedOn = profiles.filter((pr) => stateOf(pr, pkg) !== 'none').map((pr) => pr.name)
+                                  setModal({ kind: 'uninstall', pkg, targets: new Set(), options: installedOn })
+                                },
+                              }, t('uninstallPkg')) : null) : null)))
+                    })),
+                  ]
+                }),
+                totalVis === 0 ? h('tr', null, h('td', { colSpan: profiles.length + 2, style: { textAlign: 'center', padding: 36, color: 'var(--cxp-ink-t)' } }, t('empty'))) : null))),
+          h('div', { className: 'cxpFoot' },
+            h('span', null, t('footHint')),
+            h('span', null, totalVis + ' / ' + basePackages.length + (!showOfficial ? ' · ' + t('hiddenNote') : ''))))
       }
 
-      const groupBar = (gname, rows) => {
-        const gi = groupIndex.get(gname)
-        const isRename = renamingGroup === gname
-        return h(
-          'tr',
-          { key: 'group|' + gname, className: 'cxpGroupRow' },
-          h(
-            'td',
-            { colSpan: colCount },
-            h(
-              'div',
-              isRename
-                ? { className: 'cxpGroupBar' }
-                : {
-                    className: 'cxpGroupBar',
-                    title: collapsed.has(gname) ? t('expand') : t('collapse'),
-                    onClick: () => toggleCollapse(gname),
+      /* ---- Render Profile Management ---- */
+      const renderProfiles = () => {
+        const pr = profiles.find((p) => p.name === activeProfile) || profiles[0]
+        if (!pr) return null
+        const isLive = pr.name === runningProfile
+        return h('div', { className: 'cxpPanel' },
+          h('div', { className: 'cxpPmGrid' },
+            h('aside', { className: 'cxpPmRail' },
+              h('button', {
+                type: 'button', className: 'cxpBtn pri', style: { width: '100%' },
+                onClick: () => setModal({ kind: 'createProfile', name: '', label: '', base: '__template' }),
+              }, t('createProfile')),
+              h('div', { className: 'cxpPmList' },
+                profiles.map((p) => {
+                  const onN = basePackages.filter((pkg) => stateOf(p, pkg) === 'on').length
+                  return h('button', {
+                    key: p.name, type: 'button',
+                    className: 'cxpPmItem' + (p.name === pr.name ? ' active' : ''),
+                    onClick: () => setActiveProfile(p.name),
                   },
-              isRename
-                ? h(
-                    'div',
-                    { className: 'cxpNoteEdit' },
+                    h('div', { className: 'cxpPmItemT' },
+                      h('span', null, p.name),
+                      p.name === runningProfile ? h('span', { className: 'cxpLiveDot' }) : null),
+                    h('div', { className: 'cxpPmItemS' }, (profileLabels[p.name] || '未备注') + ' · ' + onN + ' 启用'))
+                }))),
+            h('section', { className: 'cxpPmBody' },
+              h('div', { className: 'cxpPmHead' },
+                h('div', { style: { minWidth: 0, flex: '1 1 240px' } },
+                  h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+                    h('b', { style: { fontSize: 15, fontWeight: 600 } }, pr.name),
+                    profileLabels[pr.name] ? h('span', { style: { fontSize: 12.5, color: 'var(--cxp-ink-s)' } }, profileLabels[pr.name]) : null,
+                    isLive ? h('span', { style: { fontSize: 11.5, color: 'var(--cxp-ok)', display: 'inline-flex', alignItems: 'center', gap: 4 } },
+                      h('span', { className: 'cxpLiveDot' }), t('running')) : null),
+                  h('div', { style: { fontSize: 11.5, color: 'var(--cxp-ink-t)', marginTop: 2, fontFamily: 'var(--cxp-mono)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, pr.dir)),
+                h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                  h('button', {
+                    type: 'button', className: 'cxpBtn sm',
+                    onClick: () => setModal({ kind: 'renameProfile', name: pr.name, label: profileLabels[pr.name] || '' }),
+                  }, t('remark')),
+                  h('button', {
+                    type: 'button', className: 'cxpBtn sm',
+                    onClick: () => setModal({ kind: 'cloneFrom', target: pr.name }),
+                  }, t('importPairing')),
+                  h('button', {
+                    type: 'button', className: 'cxpBtn sm danger', disabled: isLive,
+                    title: isLive ? '当前正在运行的 Profile 不可删除' : '',
+                    onClick: () => setModal({ kind: 'deleteProfile', name: pr.name, confirmInput: '' }),
+                  }, t('deleteProfile')))),
+              sections.filter((s) => s.items.length > 0).map((sec) => {
+                const isCol = Boolean(collapsed[sec.id])
+                const onN = sec.items.filter((pkg) => stateOf(pr, pkg) === 'on').length
+                return h('div', { key: 'pm-' + sec.id },
+                  h('div', { className: 'cxpPmGrpTitle' },
+                    h('button', {
+                      type: 'button', className: 'cxpPmGrpBtn',
+                      onClick: () => setCollapsed((c) => ({ ...c, [sec.id]: !c[sec.id] })),
+                    }, h('span', null, isCol ? '▸' : '▾'), h('span', null, sec.name)),
+                    h('span', { style: onN >= 2 ? { color: 'var(--cxp-warn)' } : undefined }, onN + ' / ' + sec.items.length + ' 启用')),
+                  isCol ? null : h('div', { className: 'cxpPmCard' },
+                    sec.items.map((pkg) => {
+                      const st = stateOf(pr, pkg)
+                      const m = metaMap[pkg] || {}
+                      return h('div', { key: pkg, className: 'cxpPmRow' },
+                        h('div', { className: 'cxpPmRowInfo' },
+                          h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+                            favSet.has(pkg) ? h('span', { style: { color: 'var(--cxp-warn)', display: 'inline-grid' } }, h(StarIcon, { filled: true })) : null,
+                            h('button', { type: 'button', className: 'cxpPkgName', onClick: () => openDetailDrawer(pkg) }, pkg)),
+                          m.description ? h('div', { className: 'cxpPkgSub' }, m.description) : null),
+                        h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flex: 'none' } },
+                          renderStateCell(pkg, pr),
+                          st !== 'none' && !isBuiltin(pkg) ? h('button', {
+                            type: 'button', className: 'cxpBtn ghost sm', style: { color: 'var(--cxp-err)' },
+                            onClick: () => setModal({
+                              title: '从 ' + pr.name + ' 彻底卸载 ' + pkg,
+                              desc: '将执行 dsh plugin remove 从该 Profile 移除此插件包。',
+                              actionLabel: '确认卸载',
+                              danger: true,
+                              onConfirm: async () => { setModal(null); await doUninstall(pkg, [pr.name]) },
+                            }),
+                          }, t('uninstall')) : null))
+                    })))
+              }))))
+      }
+
+      /* ---- Render Drawer ---- */
+      const renderDrawer = () => {
+        if (!drawer) return null
+        if (drawer.kind === 'detail') {
+          const pkg = drawer.pkg
+          const d = drawer.detail || {}
+          const m = metaMap[pkg] || {}
+          const isFav = favSet.has(pkg)
+          const images = Array.isArray(d.images) ? d.images : []
+          return h('div', { className: 'cxpDrawerMask', onClick: (e) => { if (e.target === e.currentTarget) setDrawer(null) } },
+            h('div', { className: 'cxpDrawer' },
+              h('div', { className: 'cxpDrawerHead' },
+                h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 } },
+                  d.icon ? h('img', { className: 'cxpDrawerIcon', src: d.icon, alt: '' }) : null,
+                  h('div', { style: { minWidth: 0 } },
+                    h('div', { style: { display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' } },
+                      h('b', { style: { fontSize: 14.5, fontWeight: 600 } }, pkg),
+                      isBuiltin(pkg) ? h('span', { className: 'cxpMiniTag' }, '官方') : null),
+                    h('div', { style: { fontSize: 12, color: 'var(--cxp-ink-s)', marginTop: 2 } },
+                      [d.title && d.title !== pkg ? d.title : '', d.author || m.author || ''].filter(Boolean).join(' · ') || 'DSH 插件'))),
+                h('button', { type: 'button', className: 'cxpBtn sm ghost', onClick: () => setDrawer(null) }, '✕')),
+              h('div', { className: 'cxpDrawerBody' },
+                drawer.loading ? h('div', { className: 'cxpDCard' }, '读取本地说明…') : null,
+                drawer.error ? h('div', { className: 'cxpDCard cxpErr' }, drawer.error) : null,
+                !drawer.loading ? h('div', { className: 'cxpDCard' },
+                  h('h4', null, '功能简介'),
+                  (d.description || m.description) ? h('p', { style: { color: 'var(--cxp-ink)', fontWeight: 500 } }, d.description || m.description) : null,
+                  images.length ? h('div', { className: 'cxpGallery' },
+                    images.map((im, idx) => h('img', { key: idx, className: 'cxpGalleryImg', src: im.url, alt: im.alt || '' }))) : null) : null,
+                d.capabilities && d.capabilities.length ? h('div', { className: 'cxpDCard' },
+                  h('h4', null, '它会做什么（' + d.capabilities.length + ' 项能力声明）'),
+                  h('div', null,
+                    d.capabilities.map((c) => h('div', { key: c, className: 'cxpCapRow' },
+                      h('span', { style: { color: 'var(--cxp-ink-m)' } }, CAP_LABELS[c] || c),
+                      h('span', { className: 'cxpMiniTag', style: { fontFamily: 'var(--cxp-mono)' } }, c))))) : null,
+                !drawer.loading && d.readme ? h('div', { className: 'cxpDCard' },
+                  h('h4', null, '详细介绍'),
+                  renderMarkdown(d.readme, images.length > 0)) : null,
+                h('div', { className: 'cxpDCard' },
+                  h('h4', null, '各 Profile 搭配状态'),
+                  h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+                    profiles.map((pr) => h('div', { key: pr.name, style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' } },
+                      h('span', null, h('b', null, pr.name), profileLabels[pr.name] ? h('span', { style: { color: 'var(--cxp-ink-s)', marginLeft: 6 } }, profileLabels[pr.name]) : null),
+                      renderStateCell(pkg, pr))))),
+                h('div', { className: 'cxpDCard' },
+                  h('h4', null, '个人备注'),
+                  h('div', { style: { display: 'flex', gap: 6 } },
                     h('input', {
-                      className: 'cxpGroupInput',
-                      value: renameDraft,
-                      autoFocus: true,
-                      onChange: (event) => setRenameDraft(event.target.value),
-                      onKeyDown: (event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault()
-                          renameGroup(gname, renameDraft)
-                        } else if (event.key === 'Escape') {
-                          setRenamingGroup('')
-                          setRenameDraft('')
+                      className: 'cxpInp',
+                      value: drawer.noteDraft,
+                      placeholder: '记录使用心得或适用场景…',
+                      onChange: (e) => setDrawer((cur) => cur ? { ...cur, noteDraft: e.target.value } : cur),
+                    }),
+                    h('button', {
+                      type: 'button', className: 'cxpBtn sm',
+                      onClick: async () => {
+                        try {
+                          const res = await apiPost('note', { pkg, text: drawer.noteDraft })
+                          setState((s) => s.data ? { ...s, data: { ...s.data, notes: res.notes } } : s)
+                          showToast('备注已保存')
+                        } catch (e) {
+                          showToast(String(e.message || e), 'err')
                         }
                       },
-                    }),
-                    h('button', { className: 'cxpNoteBtn', type: 'button', onClick: () => renameGroup(gname, renameDraft) }, t('save')),
-                    h('button', { className: 'cxpNoteBtn', type: 'button', onClick: () => { setRenamingGroup(''); setRenameDraft('') } }, t('cancel')),
-                  )
-                : h(
-                    'span',
-                    { className: 'cxpGroupName' },
-                    gname,
-                    h('span', { className: 'cxpGroupCount' }, ' ' + rows.length),
-                  ),
-              h(
-                'span',
-                { className: 'cxpGroupActions' },
-                h('button', { className: 'cxpIconBtn', type: 'button', title: collapsed.has(gname) ? t('expand') : t('collapse'), 'aria-expanded': !collapsed.has(gname), 'aria-label': collapsed.has(gname) ? t('expand') + ': ' + gname : t('collapse') + ': ' + gname, onClick: (event) => { event.stopPropagation(); toggleCollapse(gname) } }, h('span', { className: 'cxpChevron' + (collapsed.has(gname) ? '' : ' open') }, h(ChevronRightIcon, { size: 12 }))),
-                h('button', { className: 'cxpIconBtn', type: 'button', title: t('moveUp'), 'aria-label': t('moveUp') + ': ' + gname, disabled: gi === 0, onClick: (event) => { event.stopPropagation(); moveGroup(gname, -1) } }, h(ArrowUpIcon, { size: 12 })),
-                h('button', { className: 'cxpIconBtn', type: 'button', title: t('moveDown'), 'aria-label': t('moveDown') + ': ' + gname, disabled: gi === groups.length - 1, onClick: (event) => { event.stopPropagation(); moveGroup(gname, 1) } }, h(ArrowDownIcon, { size: 12 })),
-                h('button', { className: 'cxpIconBtn', type: 'button', title: t('rename'), 'aria-label': t('rename') + ': ' + gname, onClick: (event) => { event.stopPropagation(); setRenamingGroup(gname); setRenameDraft(gname) } }, h(EditIcon, { size: 12 })),
-                h('button', { className: 'cxpIconBtn', type: 'button', title: t('deleteGroup'), 'aria-label': t('deleteGroup') + ': ' + gname, onClick: (event) => { event.stopPropagation(); deleteGroup(gname) } }, h(XIcon, { size: 12 })),
-              ),
-            ),
-          ),
-        )
-      }
+                    }, t('save')))),
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4 } },
+                  h('button', { type: 'button', className: 'cxpBtn sm', onClick: () => doToggleFav(pkg) }, isFav ? '★ 已标好用' : '☆ 标为好用'),
+                  (d.repo || m.repo) ? h('a', { href: d.repo || m.repo, target: '_blank', rel: 'noopener noreferrer', style: { fontSize: 12, color: 'var(--cxp-ink-s)', textDecoration: 'none' } }, '仓库主页 ↗') : null))))
+        }
 
-      const rows = []
-      for (const block of groupedRows) {
-        if (block.group !== null) rows.push(groupBar(block.group, block.rows))
-        if (block.group !== null && collapsed.has(block.group)) continue
-        for (const { pkg, version } of block.rows) rows.push(renderPkgRow(pkg, version))
-      }
-
-      return h(
-        'div',
-        { className: 'cxp' },
-        head,
-        h(
-          'div',
-          { className: 'cxpToolbar' },
-          h(
-            'div',
-            { className: 'cxpSearch' },
-            h('input', {
-              className: 'cxpInput',
-              type: 'search',
-              placeholder: t('filter'),
-              'aria-label': t('filter'),
-              value: filter,
-              onChange: (event) => setFilter(event.target.value),
-              onKeyDown: (event) => {
-                if (event.key === 'Escape' && filter !== '') {
-                  event.preventDefault()
-                  setFilter('')
-                }
-              },
-            }),
-            filter === ''
-              ? null
-              : h('button', { className: 'cxpClear', type: 'button', title: t('clearFilter'), 'aria-label': t('clearFilter'), onClick: () => setFilter('') }, h(XIcon, { size: 11 })),
-          ),
-          addingGroup
-            ? h(
-                'div',
-                { className: 'cxpNoteEdit' },
-                h('input', {
-                  className: 'cxpGroupInput',
-                  placeholder: t('groupPlaceholder'),
-                  value: newGroupName,
-                  autoFocus: true,
-                  onChange: (event) => setNewGroupName(event.target.value),
-                  onKeyDown: (event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault()
-                      addGroup()
-                    } else if (event.key === 'Escape') {
-                      setAddingGroup(false)
-                      setNewGroupName('')
-                    }
+        // AI Compare Drawer
+        const aiPkgs = drawer.pkgs || []
+        const canAdd = basePackages.filter((p) => !aiPkgs.includes(p))
+        return h('div', { className: 'cxpDrawerMask', onClick: (e) => { if (e.target === e.currentTarget) setDrawer(null) } },
+          h('div', { className: 'cxpDrawer' },
+            h('div', { className: 'cxpDrawerHead' },
+              h('div', null,
+                h('div', { style: { fontSize: 14, fontWeight: 600 } }, 'AI 插件对比与选型'),
+                h('div', { style: { fontSize: 12, color: 'var(--cxp-ink-s)', marginTop: 2 } }, '支持跨分组自由多选，结合各 Profile 搭配给出取舍建议')),
+              h('button', { type: 'button', className: 'cxpBtn sm ghost', onClick: () => setDrawer(null) }, '✕')),
+            h('div', { className: 'cxpDrawerBody' },
+              h('div', { className: 'cxpDCard' },
+                h('h4', null, '已选插件（' + aiPkgs.length + '）'),
+                h('div', { className: 'cxpSelChips' },
+                  aiPkgs.map((p) => h('span', { key: p, className: 'cxpSelChip' }, p,
+                    h('button', {
+                      type: 'button', title: '移出',
+                      onClick: () => {
+                        const next = aiPkgs.filter((x) => x !== p)
+                        setSelectedPkgs(new Set(next))
+                        if (next.length) runAiCompare(next, drawer.focus)
+                        else setDrawer(null)
+                      },
+                    }, '×')))),
+                canAdd.length ? h('div', { style: { marginTop: 10, display: 'flex', gap: 6 } },
+                  h('select', {
+                    className: 'cxpInp', style: { height: 28, fontSize: 12 }, value: '',
+                    onChange: (e) => {
+                      const v = e.target.value
+                      if (!v) return
+                      const next = [...aiPkgs, v]
+                      setSelectedPkgs(new Set(next))
+                      runAiCompare(next, drawer.focus)
+                    },
                   },
+                    h('option', { value: '' }, '+ 再选一个插件加入对比…'),
+                    canAdd.map((p) => h('option', { key: p, value: p }, p)))) : null),
+              h('div', { className: 'cxpDCard' },
+                h('h4', null, '分析侧重'),
+                h('div', { className: 'cxpPills' },
+                  [['balance', '去重精简'], ['code', '编程研发'], ['light', '轻量低载']].map(([fk, fl]) =>
+                    h('button', {
+                      key: fk, type: 'button',
+                      className: 'cxpPill' + (drawer.focus === fk ? ' active' : ''),
+                      onClick: () => runAiCompare(aiPkgs, fk),
+                    }, fl)))),
+              h('div', { className: 'cxpDCard', style: { borderColor: 'rgba(94,106,210,.35)' } },
+                h('h4', null, '分析结论' + (drawer.result && drawer.result.model ? ' · ' + drawer.result.model : '')),
+                drawer.loading ? h('p', null, '正在读取各插件说明并调用默认模型分析…') : null,
+                drawer.result && drawer.result.ok ? renderMarkdown(drawer.result.analysis, true) : null,
+                drawer.result && !drawer.result.ok ? h('p', { className: 'cxpErr' }, drawer.result.error || '分析失败') : null))))
+      }
+
+      /* ---- Render Modal ---- */
+      const renderModal = () => {
+        if (!modal) return null
+        if (modal.kind === 'sync') {
+          const toggleT = (name) => setModal((m) => {
+            const next = new Set(m.targets)
+            if (next.has(name)) next.delete(name); else next.add(name)
+            return { ...m, targets: next }
+          })
+          return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
+            h('div', { className: 'cxpModal' },
+              h('h3', null, '同步到 Profile（' + modal.pkgs.length + ' 项）'),
+              h('p', null, '选择要装入并启用的目标 Profile：'),
+              h('div', { className: 'cxpModalBox' },
+                h('div', { className: 'cxpOptGrid' },
+                  profiles.map((pr) => {
+                    const on = modal.targets.has(pr.name)
+                    return h('button', {
+                      key: pr.name, type: 'button',
+                      className: 'cxpOptPill' + (on ? ' active' : ''),
+                      onClick: () => toggleT(pr.name),
+                    }, h('span', { className: 'cxpVchk' + (on ? ' checked' : '') }, on ? h(CheckIcon) : null), pr.name)
+                  }))),
+              h('div', { className: 'cxpModalActs' },
+                h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('cancel')),
+                h('button', {
+                  type: 'button', className: 'cxpBtn pri', disabled: busy || modal.targets.size === 0,
+                  onClick: () => executeSync(modal.pkgs, [...modal.targets]),
+                }, '一键同步'))))
+        }
+
+        if (modal.kind === 'move') {
+          const opts = [...savedGroups.map((g) => ({ id: g.name, label: g.name })), { id: '', label: t('ungrouped') }]
+          return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
+            h('div', { className: 'cxpModal' },
+              h('h3', null, '移入分组（' + modal.pkgs.length + ' 项）'),
+              h('div', { className: 'cxpModalBox' },
+                opts.map((o) => {
+                  const on = modal.target === o.id
+                  return h('button', {
+                    key: 'mv-' + o.id, type: 'button',
+                    className: 'cxpOptPill' + (on ? ' active' : ''),
+                    style: { justifyContent: 'space-between', width: '100%' },
+                    onClick: () => setModal((m) => ({ ...m, target: o.id })),
+                  }, h('span', null, o.label), h('span', { className: 'cxpVchk' + (on ? ' checked' : '') }, on ? h(CheckIcon) : null))
+                })),
+              h('div', { className: 'cxpModalActs' },
+                h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('cancel')),
+                h('button', {
+                  type: 'button', className: 'cxpBtn pri',
+                  onClick: () => { const { pkgs, target } = modal; setModal(null); persistGroupMove(pkgs, target) },
+                }, t('confirm')))))
+        }
+
+        if (modal.kind === 'newGroup') {
+          return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
+            h('div', { className: 'cxpModal' },
+              h('h3', null, '新建插件分组'),
+              h('div', { className: 'cxpModalBox' },
+                h('input', {
+                  className: 'cxpInp', value: modal.name, placeholder: '例如：绘图 / 自动化 / 翻译',
+                  onChange: (e) => setModal((m) => ({ ...m, name: e.target.value })),
+                })),
+              h('div', { className: 'cxpModalActs' },
+                h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('cancel')),
+                h('button', {
+                  type: 'button', className: 'cxpBtn pri',
+                  onClick: async () => {
+                    const gName = (modal.name || '').trim()
+                    if (!gName) return
+                    setModal(null)
+                    if (savedGroups.some((g) => g.name === gName)) return showToast('分组已存在', 'err')
+                    try {
+                      const res = await apiPost('groups', { groups: [...savedGroups, { name: gName, packages: [] }] })
+                      setState((s) => s.data ? { ...s, data: { ...s.data, groups: res.groups } } : s)
+                      showToast('已新建分组：' + gName)
+                    } catch (e) { showToast(String(e.message || e), 'err') }
+                  },
+                }, '创建'))))
+        }
+
+        if (modal.kind === 'installNew') {
+          const toggleT = (name) => setModal((m) => {
+            const next = new Set(m.targets)
+            if (next.has(name)) next.delete(name); else next.add(name)
+            return { ...m, targets: next }
+          })
+          return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
+            h('div', { className: 'cxpModal' },
+              h('h3', null, '安装插件到多个 Profile'),
+              h('div', { className: 'cxpModalBox' },
+                h('input', {
+                  className: 'cxpInp', value: modal.pkg, placeholder: 'npm 包名（例如 dsh-free-search）',
+                  onChange: (e) => setModal((m) => ({ ...m, pkg: e.target.value })),
                 }),
-                h('button', { className: 'cxpNoteBtn', type: 'button', onClick: addGroup }, t('save')),
-                h('button', { className: 'cxpNoteBtn', type: 'button', onClick: () => { setAddingGroup(false); setNewGroupName('') } }, t('cancel')),
-              )
-            : h('button', { className: 'cxpBtn cxpSecondary', type: 'button', onClick: () => setAddingGroup(true) }, t('newGroup')),
-          h(
-            'button',
-            { className: 'cxpBtn cxpSecondary', type: 'button', title: t('autoGroup'), onClick: autoGroup },
-            t('autoGroup'),
-          ),
-          h(
-            'button',
-            { className: 'cxpBtn cxpPrimary', type: 'button', disabled: versionLoading, onClick: checkVersions },
-            versionLoading ? t('upgrading') : t('checkVersions'),
-          ),
-          h(
-            'button',
-            {
-              className: 'cxpBtn cxpSecondary',
-              type: 'button',
-              'aria-pressed': showHidden,
-              title: t('showHidden'),
-              onClick: () => setShowHidden((v) => !v),
-            },
-            t('showHidden') + ' (' + hiddenSet.size + ')',
-          ),
-        ),
-        h(
-          'div',
-          { className: 'cxpFoot' },
-          h('span', null, t('restart')),
-          toast ? h('span', { className: 'cxpToast ' + toastKind, role: toastKind === 'err' ? 'alert' : 'status', 'aria-live': toastKind === 'err' ? 'assertive' : 'polite' }, toast) : null,
-          h('span', { className: 'cxpFootCount', 'aria-live': 'polite' }, t('shownCount', shown.length, packages.length)),
-        ),
-          h(
-            'div',
-            { className: 'cxpBody', ref: bodyRef },
-            shown.length === 0
-            ? h('div', { className: 'cxpEmpty' },
-                h('span', { className: 'cxpEmptyIcon' }, h(GridIcon, { size: 28 })),
-                h('span', { className: 'cxpEmptyText' }, filter === '' ? t('empty') : t('emptyFiltered')),
-                filter === '' ? null : h('span', { className: 'cxpEmptyText cxpEmptyHint' }, t('emptyHint')),
-                filter === '' ? null : h('button', { className: 'cxpBtn cxpSecondary', type: 'button', onClick: () => setFilter('') }, t('clearFilter')))
-            : h(
-                'table',
-                { className: 'cxpTable' },
-                h(
-                  'thead',
-                  { ref: theadRef },
-                  h(
-                    'tr',
-                    null,
-                    h('th', null, t('package')),
-                    profiles.map((profile) =>
-                      h(
-                        'th',
-                        { key: profile.name, className: 'cxpCol' },
-                        h(
-                          'div',
-                          { className: 'cxpColHead' },
-                          h('span', { className: 'cxpColName' }, profile.name),
-                          h(
-                            'span',
-                            { className: 'cxpColMeta' },
-                            t('countBundle', profile.bundles.length),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                h('tbody', null, rows),
-              ),
-        ),
-      )
+                savedGroups.length ? h('select', {
+                  className: 'cxpInp', value: modal.group,
+                  onChange: (e) => setModal((m) => ({ ...m, group: e.target.value })),
+                },
+                  h('option', { value: '' }, '自动或未分组'),
+                  savedGroups.map((g) => h('option', { key: g.name, value: g.name }, g.name))) : null,
+                h('div', { className: 'cxpOptGrid' },
+                  profiles.map((pr) => {
+                    const on = modal.targets.has(pr.name)
+                    return h('button', {
+                      key: pr.name, type: 'button',
+                      className: 'cxpOptPill' + (on ? ' active' : ''),
+                      onClick: () => toggleT(pr.name),
+                    }, h('span', { className: 'cxpVchk' + (on ? ' checked' : '') }, on ? h(CheckIcon) : null), pr.name)
+                  }))),
+              h('div', { className: 'cxpModalActs' },
+                h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('cancel')),
+                h('button', {
+                  type: 'button', className: 'cxpBtn pri', disabled: busy || !PKG_RE.test((modal.pkg || '').trim()) || modal.targets.size === 0,
+                  onClick: async () => {
+                    const pkg = modal.pkg.trim()
+                    const grp = modal.group
+                    const targets = [...modal.targets]
+                    setModal(null)
+                    await doFillOne(pkg, targets)
+                    if (grp) await persistGroupMove([pkg], grp)
+                  },
+                }, '安装并启用'))))
+        }
+
+        if (modal.kind === 'uninstall') {
+          const toggleT = (name) => setModal((m) => {
+            const next = new Set(m.targets)
+            if (next.has(name)) next.delete(name); else next.add(name)
+            return { ...m, targets: next }
+          })
+          return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
+            h('div', { className: 'cxpModal' },
+              h('h3', null, '彻底卸载 ' + modal.pkg),
+              h('p', null, modal.options.length ? '选择要移除此插件的 Profile：' : '没有任何 Profile 安装了此插件。'),
+              modal.options.length ? h('div', { className: 'cxpModalBox' },
+                h('div', { className: 'cxpOptGrid' },
+                  modal.options.map((pName) => {
+                    const on = modal.targets.has(pName)
+                    return h('button', {
+                      key: pName, type: 'button',
+                      className: 'cxpOptPill' + (on ? ' active' : ''),
+                      onClick: () => toggleT(pName),
+                    }, h('span', { className: 'cxpVchk' + (on ? ' checked' : '') }, on ? h(CheckIcon) : null), pName)
+                  }))) : null,
+              h('div', { className: 'cxpModalActs' },
+                h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('cancel')),
+                modal.options.length ? h('button', {
+                  type: 'button', className: 'cxpBtn danger', disabled: busy || modal.targets.size === 0,
+                  onClick: async () => { const { pkg, targets } = modal; setModal(null); await doUninstall(pkg, [...targets]) },
+                }, '确认卸载') : null)))
+        }
+
+        if (modal.kind === 'createProfile') {
+          return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
+            h('div', { className: 'cxpModal' },
+              h('h3', null, '新建 / 克隆 Profile'),
+              h('p', null, '基于官方基础模板新建干净环境，或克隆已有 Profile 的插件搭配。'),
+              h('div', { className: 'cxpModalBox' },
+                h('input', {
+                  className: 'cxpInp', value: modal.name, placeholder: 'Profile 名称（字母/数字/连字符）',
+                  onChange: (e) => setModal((m) => ({ ...m, name: e.target.value })),
+                }),
+                h('input', {
+                  className: 'cxpInp', value: modal.label, placeholder: '用途备注（如 论文翻译专用）',
+                  onChange: (e) => setModal((m) => ({ ...m, label: e.target.value })),
+                }),
+                h('select', {
+                  className: 'cxpInp', value: modal.base,
+                  onChange: (e) => setModal((m) => ({ ...m, base: e.target.value })),
+                },
+                  h('option', { value: '__template' }, '官方基础模板（干净空环境）'),
+                  profiles.map((p) => h('option', { key: p.name, value: p.name }, '克隆自 ' + p.name + (profileLabels[p.name] ? '（' + profileLabels[p.name] + '）' : ''))))),
+              h('div', { className: 'cxpModalActs' },
+                h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('cancel')),
+                h('button', {
+                  type: 'button', className: 'cxpBtn pri', disabled: busy || !PROFILE_RE.test((modal.name || '').trim()),
+                  onClick: async () => {
+                    const pName = modal.name.trim()
+                    const label = modal.label.trim()
+                    const base = modal.base
+                    setModal(null)
+                    setBusy(true)
+                    try {
+                      const res = await apiPost('profile', { action: 'create', name: pName, label, base })
+                      if (res.state) patchState(res.state)
+                      setActiveProfile(pName)
+                      showToast(res.warning ? '已创建，但装依赖提示：' + res.warning : '已创建 Profile：' + pName, res.warning ? 'err' : 'ok')
+                    } catch (e) { showToast(String(e.message || e), 'err') }
+                    finally { setBusy(false) }
+                  },
+                }, '创建'))))
+        }
+
+        if (modal.kind === 'renameProfile') {
+          return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
+            h('div', { className: 'cxpModal' },
+              h('h3', null, '编辑 ' + modal.name + ' 用途备注'),
+              h('div', { className: 'cxpModalBox' },
+                h('input', {
+                  className: 'cxpInp', value: modal.label, placeholder: '留空即清除备注',
+                  onChange: (e) => setModal((m) => ({ ...m, label: e.target.value })),
+                })),
+              h('div', { className: 'cxpModalActs' },
+                h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('cancel')),
+                h('button', {
+                  type: 'button', className: 'cxpBtn pri',
+                  onClick: async () => {
+                    const { name: pName, label } = modal
+                    setModal(null)
+                    try {
+                      const res = await apiPost('profile', { action: 'rename', name: pName, label })
+                      if (res.state) patchState(res.state)
+                      showToast('已更新备注')
+                    } catch (e) { showToast(String(e.message || e), 'err') }
+                  },
+                }, t('save')))))
+        }
+
+        if (modal.kind === 'deleteProfile') {
+          return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
+            h('div', { className: 'cxpModal' },
+              h('h3', null, '删除 Profile：' + modal.name),
+              h('p', { style: { color: 'var(--cxp-err)' } }, '将永久删除该 Profile 目录及独立配置。请输入 ' + modal.name + ' 确认：'),
+              h('div', { className: 'cxpModalBox' },
+                h('input', {
+                  className: 'cxpInp', value: modal.confirmInput, placeholder: '输入 ' + modal.name,
+                  onChange: (e) => setModal((m) => ({ ...m, confirmInput: e.target.value })),
+                })),
+              h('div', { className: 'cxpModalActs' },
+                h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('cancel')),
+                h('button', {
+                  type: 'button', className: 'cxpBtn danger', disabled: modal.confirmInput.trim() !== modal.name,
+                  onClick: async () => {
+                    const pName = modal.name
+                    setModal(null)
+                    try {
+                      const res = await apiPost('profile', { action: 'delete', name: pName })
+                      if (res.state) {
+                        patchState(res.state)
+                        const first = res.state.profiles && res.state.profiles[0]
+                        setActiveProfile(first ? first.name : '')
+                      }
+                      showToast('已删除 Profile：' + pName)
+                    } catch (e) { showToast(String(e.message || e), 'err') }
+                  },
+                }, '永久删除'))))
+        }
+
+        if (modal.kind === 'cloneFrom') {
+          const targetPr = profiles.find((p) => p.name === modal.target)
+          const others = profiles.filter((p) => p.name !== modal.target)
+          return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
+            h('div', { className: 'cxpModal' },
+              h('h3', null, '从其他 Profile 引入搭配到 ' + modal.target),
+              h('p', null, '只增不删，把源 Profile 已启用的插件补齐到 ' + modal.target + '：'),
+              h('div', { className: 'cxpModalBox' },
+                others.map((o) => {
+                  const toAdd = basePackages.filter((pkg) => stateOf(o, pkg) === 'on' && targetPr && stateOf(targetPr, pkg) !== 'on')
+                  return h('div', { key: o.name, style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
+                    h('span', null, h('b', null, o.name), h('span', { style: { color: 'var(--cxp-ink-t)', marginLeft: 6 } }, '可补入 ' + toAdd.length + ' 个')),
+                    h('button', {
+                      type: 'button', className: 'cxpBtn sm', disabled: busy || toAdd.length === 0,
+                      onClick: () => executeSync(toAdd, [modal.target]),
+                    }, '引入'))
+                })),
+              h('div', { className: 'cxpModalActs' },
+                h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('close')))))
+        }
+
+        // Generic Confirm Modal
+        return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
+          h('div', { className: 'cxpModal' },
+            h('h3', null, modal.title),
+            h('p', null, modal.desc),
+            h('div', { className: 'cxpModalActs' },
+              h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('cancel')),
+              h('button', { type: 'button', className: 'cxpBtn ' + (modal.danger ? 'danger' : 'pri'), onClick: modal.onConfirm }, modal.actionLabel || t('confirm')))))
+      }
+
+      /* ---- Shell ---- */
+      const topbar = h('header', { className: 'cxpTopbar' },
+        h('div', { className: 'cxpTopL' },
+          h('h2', { className: 'cxpBrand' },
+            h('span', { className: 'cxpBrandMark' }, h(GridIcon, { size: 11 })),
+            h('span', null, t('title'))),
+          h('nav', { className: 'cxpSegTabs', role: 'tablist' },
+            h('button', { type: 'button', className: 'cxpSegTab' + (tab === 'matrix' ? ' active' : ''), onClick: () => setTab('matrix') }, t('tabMatrix')),
+            h('button', { type: 'button', className: 'cxpSegTab' + (tab === 'profiles' ? ' active' : ''), onClick: () => setTab('profiles') }, t('tabProfiles')))),
+        h('div', { className: 'cxpTopR', onClick: (e) => e.stopPropagation() },
+          h('button', {
+            type: 'button', className: 'cxpBtn pri',
+            onClick: () => setModal({ kind: 'installNew', pkg: '', group: '', targets: new Set(profiles.map((p) => p.name)) }),
+          }, t('installNew')),
+          h('button', { type: 'button', className: 'cxpBtn', onClick: () => load(true), disabled: state.status === 'loading' }, t('refresh')),
+          h('button', { type: 'button', className: 'cxpBtn', onClick: () => setTopMenuOpen((v) => !v) }, t('more')),
+          topMenuOpen ? h('div', { className: 'cxpMenu', style: { top: 36 } },
+            h('button', { type: 'button', className: 'cxpMenuItem', onClick: () => { setTopMenuOpen(false); setModal({ kind: 'newGroup', name: '' }) } }, t('newGroup')),
+            h('button', { type: 'button', className: 'cxpMenuItem', onClick: () => { setTopMenuOpen(false); setShowOfficial((v) => !v) } },
+              h('span', null, t('showOfficial')), h('span', { style: { color: 'var(--cxp-pri)' } }, showOfficial ? '✓' : '')),
+            hiddenSet.size > 0 ? h('button', { type: 'button', className: 'cxpMenuItem', onClick: () => { setTopMenuOpen(false); setShowHidden((v) => !v) } },
+              h('span', null, t('showHidden') + ' (' + hiddenSet.size + ')'), h('span', { style: { color: 'var(--cxp-pri)' } }, showHidden ? '✓' : '')) : null,
+            h('div', { className: 'cxpMenuSep' }),
+            h('button', {
+              type: 'button', className: 'cxpMenuItem',
+              onClick: () => {
+                setTopMenuOpen(false)
+                setTheme((cur) => {
+                  const next = cur === 'dark' ? 'light' : 'dark'
+                  try { if (typeof localStorage !== 'undefined') localStorage.setItem(THEME_KEY, next) } catch { /* ignore */ }
+                  return next
+                })
+              },
+            }, theme === 'dark' ? '切换为浅色主题' : '切换为深色主题')) : null))
+
+      let content
+      if (state.status === 'loading' && state.data === null) {
+        content = h('div', { className: 'cxpPanel' }, h('div', { className: 'cxpEmpty' }, t('loading')))
+      } else if (state.status === 'error') {
+        content = h('div', { className: 'cxpPanel' },
+          h('div', { className: 'cxpEmpty' },
+            h('span', { className: 'cxpErr' }, state.error),
+            h('button', { type: 'button', className: 'cxpBtn pri', onClick: load }, t('retry'))))
+      } else if (profiles.length === 0) {
+        content = h('div', { className: 'cxpPanel' }, h('div', { className: 'cxpEmpty' }, t('noProfiles')))
+      } else {
+        content = tab === 'matrix' ? renderMatrix() : renderProfiles()
+      }
+
+      const selList = [...selectedPkgs].filter((p) => basePackages.includes(p))
+      const dock = tab === 'matrix' && selList.length > 0 ? h('div', { className: 'cxpDock' },
+        h('span', { className: 'cxpDockCnt' }, t('selectedCount', selList.length)),
+        h('button', { type: 'button', className: 'cxpBtn pri sm', onClick: () => runAiCompare(selList, 'balance') }, t('aiCompareN', selList.length)),
+        h('button', { type: 'button', className: 'cxpBtn sm', onClick: () => openSyncModal(selList) }, t('batchSync')),
+        h('button', { type: 'button', className: 'cxpBtn sm', onClick: () => setModal({ kind: 'move', pkgs: selList, target: savedGroups[0] ? savedGroups[0].name : '' }) }, t('batchMove')),
+        h('button', { type: 'button', className: 'cxpBtn ghost sm', onClick: () => setSelectedPkgs(new Set()) }, t('cancel'))) : null
+
+      return h('div', { className: 'cxp' + (theme === 'light' ? ' cxpLight' : '') },
+        h('div', { className: 'cxpShell' }, topbar, content, dock),
+        renderDrawer(),
+        renderModal(),
+        toast ? h('div', { className: 'cxpToast ' + toastKind, role: 'status' }, toast) : null)
     }
 
     return {
       inject: ['slots', 'locale'],
       classify,
       parseNote,
+      isBuiltin,
+      stateOf,
+      hasDiffAcross,
+      renderMarkdown,
+      App,
       apply: function* (ctx) {
         ctx.effect(() => injectCss(), 'dsh-cross-profile: stylesheet')
         ctx.effect(() => ctx.locale.register(NS, DICT), 'dsh-cross-profile: dictionaries')
         yield ctx.slots.inject(
           'main',
-          () =>
-            ctx.slots.register(
-              { name: 'main', key: PANEL_ID, locale: NS },
-              MatrixPage,
-            ),
+          () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS }, App),
         )
         yield ctx.slots.inject(
           'sidebar.panellist',
-          () =>
-            ctx.slots.register(
-              { name: 'sidebar.panellist', id: PANEL_ID, order: 7, label: () => t('label'), locale: NS },
-              GridIcon,
-            ),
+          () => ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 7, label: () => t('label'), locale: NS }, GridIcon),
         )
       },
     }

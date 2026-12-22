@@ -1,29 +1,9 @@
 {
   "meta": {
     "title": "跨 profile 插件",
-    "description": "一张矩阵看遍所有 DSH profile：每个 profile 装了哪些包、挂了哪些包一目了然，可就地挂载、卸载，或把缺的包装进某个 profile，不用切窗口。",
+    "description": "按 Linear 极简风格集中管理所有 DSH profile 的插件存在与搭配：分组对比、拖拽归类、★ 标好用、DSH 内读介绍、多选插件 AI 对比选型、多 profile 同步与卸载，以及 profile 新建/克隆/备注/安全删除。",
     "detail": "docs/DETAIL.md"
   },
   "label": "跨 profile 插件",
-  "title": "跨 profile 插件矩阵",
-  "desc": "看每个 profile 装了什么、挂了什么，就地挂载或补齐。",
-  "refresh": "刷新",
-  "filter": "筛选包名…",
-  "package": "插件包",
-  "loading": "读取 profile…",
-  "empty": "没有可显示的插件。",
-  "all": "全部",
-  "on": "启用",
-  "off": "未挂载",
-  "none": "未安装",
-  "busy": "处理中…",
-  "retry": "重试",
-  "countOn": "启用",
-  "countOff": "未挂载",
-  "hintOn": "点击卸载（改 bundles，不删包）",
-  "hintOff": "点击挂载到该 profile",
-  "hintNone": "点击安装并挂载到该 profile",
-  "restart": "改动写进目标 profile 的 package.json，重启那个 profile 后生效；它正在运行时退出会覆盖改动。",
-  "failed": "失败",
-  "noProfiles": "没找到任何 profile 目录。"
+  "title": "跨 Profile 插件搭配"
 }
