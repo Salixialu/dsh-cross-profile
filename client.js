@@ -81,6 +81,25 @@ window.__ModuleLoader__.load({
         importPairing: '引入其他搭配…',
         deleteProfile: '删除',
         uninstall: '卸载',
+        viewLogDetail: '查看详情',
+        openLogs: '运行日志与报错',
+        unreadErrorsHint: '有未读报错',
+        logsTitle: '运行日志与报错',
+        logsSub: '最近 200 条操作记录与异常输出',
+        logsAll: '全部',
+        logsErrorsOnly: '仅看报错',
+        copyDiagnostics: '复制诊断信息',
+        clearLogs: '清空日志',
+        expandOutput: '展开输出',
+        collapseOutput: '收起输出',
+        noLogs: '暂无日志记录',
+        crashTitle: '面板渲染发生异常',
+        crashHint: '已拦截渲染异常以免白屏，可重试或复制诊断信息排查。',
+        processing: '处理中…',
+        stopRemaining: '停止后续',
+        stopping: '正在收尾…',
+        stoppingHint: '等待当前步骤安全落盘后停止，避免残留',
+        taskBusy: '已有安装/卸载任务正在运行，请稍候',
       },
       en: {
         label: 'Cross-profile plugins',
@@ -141,6 +160,25 @@ window.__ModuleLoader__.load({
         importPairing: 'Import pairing…',
         deleteProfile: 'Delete',
         uninstall: 'Uninstall',
+        viewLogDetail: 'Details',
+        openLogs: 'Logs & Errors',
+        unreadErrorsHint: 'Unread errors',
+        logsTitle: 'Logs & Errors',
+        logsSub: 'Latest 200 operations & errors',
+        logsAll: 'All',
+        logsErrorsOnly: 'Errors',
+        copyDiagnostics: 'Copy diagnostics',
+        clearLogs: 'Clear logs',
+        expandOutput: 'Show output',
+        collapseOutput: 'Hide output',
+        noLogs: 'No logs yet',
+        crashTitle: 'Panel render error',
+        crashHint: 'Render error caught to prevent blank screen. Retry or copy diagnostics.',
+        processing: 'Working…',
+        stopRemaining: 'Stop next',
+        stopping: 'Finishing…',
+        stoppingHint: 'Stopping cleanly after current step to avoid residue',
+        taskBusy: 'Another install/uninstall task is running',
       },
     }
 
@@ -269,15 +307,23 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
 .cxpRow.dragging{opacity:.38}
 .cxpRow.hiddenPkg{opacity:.55}
 
-.cxpGrpRow td{background:var(--cxp-s2);padding:7px 12px;border-bottom:1px solid var(--cxp-line);transition:background .12s,box-shadow .12s}
+.cxpGrpRow td{
+  background:rgba(255,255,255,.032);padding:8px 12px;
+  border-top:1px solid var(--cxp-line);border-bottom:1px solid var(--cxp-line);
+  transition:background .12s,box-shadow .12s;
+}
+.cxp.cxpLight .cxpGrpRow td{background:rgba(17,18,20,.032)}
+.cxpGrpRow td:first-child{box-shadow:inset 2px 0 0 var(--cxp-pri)}
 .cxpGrpRow.dropOver td{background:var(--cxp-pri-t);box-shadow:inset 0 0 0 1px var(--cxp-pri)}
 .cxpGrpBar{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.cxpGrpL{display:flex;align-items:center;gap:9px}
-.cxp .cxpGrpBtn{border:none;background:transparent;padding:0;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--cxp-ink-m);cursor:pointer}
-.cxp .cxpGrpBtn:hover{color:var(--cxp-ink)}
-.cxpGrpCnt{font-size:11px;color:var(--cxp-ink-t);font-weight:400;font-variant-numeric:tabular-nums}
-.cxpGrpNote{font-size:11px;color:var(--cxp-ink-s);display:inline-flex;align-items:center;gap:5px}
-.cxpDotWarn{width:5px;height:5px;border-radius:50%;corner-shape:round;background:var(--cxp-warn);flex:none}
+.cxpGrpL{display:flex;align-items:center;gap:8px}
+.cxp .cxpGrpBtn{border:none;background:transparent;padding:2px 6px 2px 4px;margin-left:-4px;border-radius:6px;display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;letter-spacing:-0.01em;color:var(--cxp-ink);cursor:pointer;transition:background .12s}
+.cxp .cxpGrpBtn:hover{background:var(--cxp-s3)}
+.cxpGrpArrow{color:var(--cxp-ink-t);font-size:11px;width:10px;display:inline-block;text-align:center}
+.cxpGrpCnt{
+  font-size:10.5px;line-height:1.25;color:var(--cxp-ink-s);font-weight:500;font-variant-numeric:tabular-nums;
+  padding:1px 6px;border-radius:999px;background:var(--cxp-s3);border:1px solid var(--cxp-line);
+}
 .cxpLiveDot{width:6px;height:6px;border-radius:50%;corner-shape:round;background:var(--cxp-ok);flex:none}
 
 .cxpPkgCell{display:flex;align-items:center;gap:9px}
@@ -323,6 +369,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
 .cxpRow:hover .cxpStBtn.none .lblHover{opacity:1}
 .cxp .cxpStBtn.none:hover{background:var(--cxp-s2);color:var(--cxp-ink);border-color:var(--cxp-line)}
 .cxp .cxpStBtn.none:hover .lblHover{color:var(--cxp-ink)}
+.cxp .cxpStBtn.pending{color:var(--cxp-pri-h);background:var(--cxp-pri-t);border-color:rgba(107,120,245,.35);cursor:wait}
 .cxpStDot{width:6px;height:6px;border-radius:50%;corner-shape:round;flex:none}
 .cxpStDot.on{background:var(--cxp-ok)}
 .cxpStDot.off{border:1.5px solid var(--cxp-ink-t);background:transparent}
@@ -416,6 +463,8 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
 .cxpModal h3{margin:0 0 6px;font-size:14.5px;font-weight:600}
 .cxpModal p{margin:0 0 12px;font-size:12.5px;color:var(--cxp-ink-s)}
 .cxpModalBox{padding:12px;border-radius:8px;background:var(--cxp-s1);border:1px solid var(--cxp-line);margin-bottom:14px;display:flex;flex-direction:column;gap:8px}
+.cxpMoveNew{display:flex;gap:6px;align-items:center;padding-top:8px;margin-top:2px;border-top:1px dashed var(--cxp-line)}
+.cxpWarnBox{padding:10px 12px;border-radius:8px;background:var(--cxp-err-t);border:1px solid rgba(242,109,116,.38);color:var(--cxp-ink);font-size:12px;line-height:1.6;margin-bottom:12px}
 .cxpModalActs{display:flex;justify-content:flex-end;gap:8px}
 .cxp .cxpInp{height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--cxp-line);background:var(--cxp-s2);font-size:12.5px;width:100%;outline:none;color:var(--cxp-ink)}
 .cxp .cxpInp:focus{border-color:var(--cxp-line-s);box-shadow:0 0 0 2px rgba(94,105,209,.35)}
@@ -426,11 +475,61 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
 
 .cxpEmpty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:48px 24px;text-align:center;color:var(--cxp-ink-s);font-size:12.5px}
 .cxpErr{color:var(--cxp-err)}
+.cxpToastStack{
+  position:fixed;right:18px;bottom:18px;z-index:90;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none;
+}
 .cxpToast{
-  position:fixed;right:18px;bottom:18px;z-index:90;padding:8px 12px;border-radius:8px;
+  pointer-events:auto;padding:8px 12px;border-radius:8px;
   background:var(--cxp-s4);border:1px solid var(--cxp-line-s);color:var(--cxp-ink);font-size:12px;font-weight:500;
+  display:inline-flex;align-items:center;gap:10px;max-width:min(460px,calc(100vw - 36px));
+  box-shadow:0 10px 28px rgba(0,0,0,.35);
 }
 .cxpToast.err{border-color:var(--cxp-err);color:var(--cxp-err)}
+.cxpToast.running{border-color:var(--cxp-pri);background:var(--cxp-s3);color:var(--cxp-ink);padding:9px 12px}
+.cxpToastBody{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cxpToastTitle{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:12px;font-weight:500}
+.cxpToastProg{color:var(--cxp-pri-h);font-variant-numeric:tabular-nums}
+.cxpToastTime{color:var(--cxp-ink-t);font-size:11px;font-family:var(--cxp-mono);font-variant-numeric:tabular-nums}
+.cxpToastSub{font-size:11px;color:var(--cxp-ink-s);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:290px}
+.cxp .cxpToastAct{
+  border:1px solid var(--cxp-line-s);background:var(--cxp-s2);color:var(--cxp-ink-m);padding:3px 9px;border-radius:6px;
+  font-size:11.5px;font-weight:500;cursor:pointer;flex:none;white-space:nowrap;
+}
+.cxp .cxpToastAct:hover:not(:disabled){background:var(--cxp-s1);color:var(--cxp-ink)}
+.cxp .cxpToastAct:disabled{opacity:.5;cursor:not-allowed}
+.cxpSpin{
+  width:13px;height:13px;border-radius:50%;border:1.8px solid var(--cxp-line-s);border-top-color:var(--cxp-pri);
+  animation:cxpSpin .75s linear infinite;flex:none;display:inline-block;
+}
+.cxpSpin.sm{width:10px;height:10px;border-width:1.5px}
+@keyframes cxpSpin{to{transform:rotate(360deg)}}
+.cxp .cxpToastLink{
+  border:none;background:rgba(242,109,116,.18);color:var(--cxp-err);padding:2px 8px;border-radius:5px;
+  font-size:11.5px;font-weight:600;cursor:pointer;flex:none;white-space:nowrap;
+}
+.cxp .cxpToastLink:hover{background:rgba(242,109,116,.28)}
+.cxpMoreBtn{position:relative}
+.cxpRedDot{
+  width:7px;height:7px;border-radius:50%;background:var(--cxp-err);display:inline-block;flex:none;
+  box-shadow:0 0 0 2px var(--cxp-s1);
+}
+.cxpLogBar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cxpLogList{display:flex;flex-direction:column;gap:8px}
+.cxpLogItem{padding:10px 12px;border-radius:9px;background:var(--cxp-s2);border:1px solid var(--cxp-line);display:flex;flex-direction:column;gap:6px}
+.cxpLogItem.err{border-color:rgba(242,109,116,.45);background:rgba(242,109,116,.06)}
+.cxpLogHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11.5px}
+.cxpLogMeta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.cxpLogLvl{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:4px;text-transform:uppercase}
+.cxpLogLvl.ok{background:var(--cxp-ok-t);color:var(--cxp-ok)}
+.cxpLogLvl.warn{background:rgba(245,176,65,.15);color:var(--cxp-warn)}
+.cxpLogLvl.err{background:var(--cxp-err-t);color:var(--cxp-err)}
+.cxpLogTime{font-size:11px;color:var(--cxp-ink-t);font-family:var(--cxp-mono);flex:none}
+.cxpLogSummary{font-size:12.5px;color:var(--cxp-ink-m);word-break:break-word}
+.cxpLogPre{max-height:240px;overflow:auto;margin:2px 0 0}
+.cxpEnvGrid{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:11.5px}
+.cxpEnvGrid span:nth-child(odd){color:var(--cxp-ink-t)}
+.cxpEnvGrid span:nth-child(even){color:var(--cxp-ink-m);font-family:var(--cxp-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cxpFallback{max-width:620px;margin:48px auto;padding:20px;border-radius:12px;background:var(--cxp-s1);border:1px solid var(--cxp-err);display:flex;flex-direction:column;gap:12px}
 .cxpBtn:focus-visible,.cxpSegTab:focus-visible,.cxpPill:focus-visible,.cxpVchk:focus-visible,.cxpPkgName:focus-visible{outline:2px solid rgba(94,105,209,.55);outline-offset:1px}
 
 @container (max-width:680px){
@@ -555,18 +654,203 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
       }, checked ? h(CheckIcon) : indet ? h(IndetIcon) : null)
     }
 
+    const clientLogs = []
+    const MAX_CLIENT_LOGS = 50
+
+    function pushClientLog(entry) {
+      const r = entry && typeof entry === 'object' ? entry : {}
+      const ok = Boolean(r.ok)
+      const item = {
+        time: new Date().toISOString(),
+        level: r.level === 'info' || r.level === 'warn' || r.level === 'error' ? r.level : (ok ? 'info' : 'error'),
+        action: String(r.logAction || r.action || 'client'),
+        target: String(r.target || ''),
+        ok,
+        durationMs: Number(r.durationMs || 0),
+        summary: String(r.summary || ''),
+        detail: String(r.detail || ''),
+      }
+      clientLogs.unshift(item)
+      if (clientLogs.length > MAX_CLIENT_LOGS) clientLogs.length = MAX_CLIENT_LOGS
+      return item
+    }
+
     async function apiPost(endpoint, payload) {
-      const res = await fetch(ROUTE + endpoint, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-      const json = await res.json()
+      let res
+      let json
+      try {
+        res = await fetch(ROUTE + endpoint, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        const text = await res.text()
+        try {
+          json = text ? JSON.parse(text) : {}
+        } catch {
+          throw new Error('HTTP ' + res.status + '（返回非 JSON：' + text.slice(0, 120) + '）')
+        }
+      } catch (error) {
+        const msg = String((error && error.message) || error)
+        reportClientLog({ level: 'error', logAction: 'client', target: endpoint, ok: false, summary: '请求异常: ' + endpoint, detail: msg })
+        throw error
+      }
       if (!res.ok || (json && json.error && !json.unavailable)) {
-        throw new Error((json && json.error) || 'HTTP ' + res.status)
+        const errMsg = (json && json.error) || 'HTTP ' + res.status
+        pushClientLog({ level: 'error', logAction: endpoint, target: (payload && (payload.pkg || payload.name || '')) || '', ok: false, summary: errMsg, detail: JSON.stringify(payload || {}) })
+        throw new Error(errMsg)
       }
       return json
     }
+
+    function reportClientLog(entry) {
+      pushClientLog(entry)
+      if (typeof fetch !== 'function') return Promise.resolve()
+      try {
+        return fetch(ROUTE + 'logs', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'append', ...entry }),
+        }).catch(() => {})
+      } catch {
+        return Promise.resolve()
+      }
+    }
+
+    async function copyText(text) {
+      const str = String(text || '')
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(str)
+          return true
+        }
+      } catch { /* fallback below */ }
+      try {
+        if (typeof document !== 'undefined' && document.body && typeof document.execCommand === 'function') {
+          const ta = document.createElement('textarea')
+          ta.value = str
+          ta.style.position = 'fixed'
+          ta.style.opacity = '0'
+          document.body.appendChild(ta)
+          ta.select()
+          const ok = document.execCommand('copy')
+          ta.remove()
+          return ok
+        }
+      } catch { /* ignore */ }
+      return false
+    }
+
+    function formatDiagnostics({ env, logs, error, info, extraError, profiles }) {
+      const lines = ['=== @local/dsh-cross-profile diagnostics ===']
+      lines.push('clientTime: ' + new Date().toISOString())
+      if (typeof navigator !== 'undefined' && navigator.userAgent) {
+        lines.push('userAgent: ' + navigator.userAgent)
+      }
+      if (env) {
+        lines.push('time: ' + (env.now || new Date().toISOString()))
+        lines.push('node: ' + (env.node || '') + ' (' + (env.platform || '') + '/' + (env.arch || '') + ')')
+        lines.push('runningProfile: ' + (env.runningProfile || '-'))
+        lines.push('profiles: ' + ((env.profiles || []).join(', ') || '-'))
+        lines.push('dshHome: ' + (env.dshHome || '-'))
+      } else if (Array.isArray(profiles) && profiles.length) {
+        lines.push('profiles: ' + profiles.map((p) => p.name).join(', '))
+      }
+      if (extraError) {
+        lines.push('', '--- current error ---', String(extraError))
+      }
+      if (error) {
+        lines.push('', '--- render error ---')
+        lines.push(String((error && error.message) || error))
+        if (error.stack) lines.push(String(error.stack))
+        if (info) lines.push(String(info))
+      }
+      const primary = Array.isArray(logs) && logs.length ? logs : clientLogs
+      const list = primary.slice(0, 30)
+      if (list.length) {
+        lines.push('', '--- recent logs (' + list.length + ') ---')
+        for (const item of list) {
+          lines.push(`[${item.time}] [${item.level}] ${item.action}${item.target ? ' (' + item.target + ')' : ''} ok=${item.ok} ${item.durationMs || 0}ms: ${item.summary}`)
+          if (item.detail) lines.push('  detail: ' + item.detail.slice(0, 1200))
+        }
+      } else {
+        lines.push('', '(no recorded logs yet)')
+      }
+      return lines.join('\n')
+    }
+
+    function RunningCapsule({ task, elapsedSec, onStop }) {
+      if (!task) return null
+      return h('div', { className: 'cxpToast running', role: 'status', 'aria-live': 'polite' },
+        h('span', { className: 'cxpSpin', 'aria-hidden': true }),
+        h('div', { className: 'cxpToastBody' },
+          h('div', { className: 'cxpToastTitle' },
+            h('span', null, task.label),
+            task.total > 1 ? h('span', { className: 'cxpToastProg' }, '(' + task.step + '/' + task.total + ')') : null,
+            h('span', { className: 'cxpToastTime' }, '· ' + (elapsedSec || 0) + 's')),
+          task.sub ? h('div', { className: 'cxpToastSub' }, task.sub) : null),
+        task.cancellable ? h('button', {
+          type: 'button',
+          className: 'cxpToastAct',
+          disabled: Boolean(task.stopping),
+          onClick: onStop,
+        }, task.stopping ? t('stopping') : t('stopRemaining')) : null)
+    }
+
+    function ErrorFallback({ error, info, onRetry, onCopy }) {
+      const msg = String((error && error.message) || error || 'Unknown error')
+      const detail = [(error && error.stack) ? String(error.stack) : '', info ? String(info) : ''].filter(Boolean).join('\n')
+      return h('div', { className: 'cxp' },
+        h('div', { className: 'cxpShell' },
+          h('div', { className: 'cxpFallback', role: 'alert' },
+            h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
+              h('b', { style: { fontSize: 15, color: 'var(--cxp-err)' } }, t('crashTitle')),
+              h('span', { className: 'cxpMiniTag' }, '@local/dsh-cross-profile')),
+            h('p', { style: { margin: 0, fontSize: 12.5, color: 'var(--cxp-ink-s)' } }, t('crashHint')),
+            h('pre', { className: 'cxpCode', style: { margin: 0 } }, msg + (detail ? '\n\n' + detail : '')),
+            h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+              h('button', { type: 'button', className: 'cxpBtn pri', onClick: onRetry || (() => {}) }, t('retry')),
+              h('button', {
+                type: 'button', className: 'cxpBtn',
+                onClick: onCopy || (() => copyText(formatDiagnostics({ error, info }))),
+              }, t('copyDiagnostics'))))))
+    }
+
+    const ErrorBoundary = typeof React.Component === 'function'
+      ? class ErrorBoundary extends React.Component {
+          constructor(props) {
+            super(props)
+            this.state = { error: null, info: '' }
+          }
+          static getDerivedStateFromError(error) {
+            return { error }
+          }
+          componentDidCatch(error, info) {
+            const stack = (info && info.componentStack) || ''
+            this.setState({ info: stack })
+            reportClientLog({
+              level: 'error',
+              logAction: 'render',
+              target: 'client',
+              ok: false,
+              summary: String((error && error.message) || error || 'Render error'),
+              detail: [(error && error.stack) || String(error || ''), stack].filter(Boolean).join('\n'),
+            })
+          }
+          render() {
+            if (this.state && this.state.error) {
+              return h(ErrorFallback, {
+                error: this.state.error,
+                info: this.state.info,
+                onRetry: () => this.setState({ error: null, info: '' }),
+              })
+            }
+            return this.props ? (this.props.children || null) : null
+          }
+        }
+      : function ErrorBoundary(props) {
+          return props ? (props.children || null) : null
+        }
 
     const CAP_LABELS = {
       'fs:read': '读取本机文件与目录',
@@ -775,14 +1059,37 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
       const [modal, setModal] = useState(null)
       const [toast, setToast] = useState('')
       const [toastKind, setToastKind] = useState('ok')
-      const [busy, setBusy] = useState(false)
+      const [runningTask, setRunningTask] = useState(null)
+      const [elapsedSec, setElapsedSec] = useState(0)
+      const [pendingCells, setPendingCells] = useState(() => new Set())
+      const [unreadError, setUnreadError] = useState(false)
       const toastTimer = useRef(null)
+      const drawerRef = useRef(null)
+      drawerRef.current = drawer
+      const cancelTaskRef = useRef(false)
+      const busy = Boolean(runningTask)
+
+      useEffect(() => {
+        if (!runningTask) {
+          setElapsedSec(0)
+          return
+        }
+        setElapsedSec(Math.max(0, Math.floor((Date.now() - runningTask.startedAt) / 1000)))
+        const id = setInterval(() => {
+          setElapsedSec(Math.max(0, Math.floor((Date.now() - runningTask.startedAt) / 1000)))
+        }, 1000)
+        return () => clearInterval(id)
+      }, [runningTask && runningTask.startedAt])
 
       const showToast = useCallback((msg, kind) => {
+        const isErr = kind === 'err'
         setToast(msg)
-        setToastKind(kind === 'err' ? 'err' : 'ok')
+        setToastKind(isErr ? 'err' : 'ok')
+        if (isErr && !(drawerRef.current && drawerRef.current.kind === 'logs')) {
+          setUnreadError(true)
+        }
         if (toastTimer.current) clearTimeout(toastTimer.current)
-        toastTimer.current = setTimeout(() => setToast(''), 2600)
+        toastTimer.current = setTimeout(() => setToast(''), isErr ? 5000 : 2600)
       }, [])
 
       const load = useCallback((forceRefresh) => {
@@ -790,13 +1097,20 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
         fetch(ROUTE + 'state' + (forceRefresh ? '?refresh=1' : ''))
           .then((r) => r.json())
           .then((data) => {
-            if (data && data.error) setState({ status: 'error', data: null, error: String(data.error) })
-            else {
+            if (data && data.error) {
+              setUnreadError(true)
+              setState({ status: 'error', data: null, error: String(data.error) })
+            } else {
               try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(CACHE_KEY, JSON.stringify(data)) } catch { /* quota */ }
               setState({ status: 'ready', data, error: '' })
             }
           })
-          .catch((e) => setState((s) => s.data ? { status: 'ready', data: s.data, error: '' } : { status: 'error', data: null, error: String((e && e.message) || e) }))
+          .catch((e) => {
+            const msg = String((e && e.message) || e)
+            setUnreadError(true)
+            reportClientLog({ level: 'error', logAction: 'client', target: 'state', ok: false, summary: '加载状态失败: ' + msg, detail: (e && e.stack) || msg })
+            setState((s) => s.data ? { status: 'ready', data: s.data, error: '' } : { status: 'error', data: null, error: msg })
+          })
       }, [])
 
       useEffect(() => { load() }, [load])
@@ -912,57 +1226,168 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
         if (nextData) setState({ status: 'ready', data: nextData, error: '' })
       }, [])
 
+      const patchProfileInState = useCallback((updatedProfile) => {
+        if (!updatedProfile || !updatedProfile.name) return
+        setState((s) => {
+          if (!s.data || !Array.isArray(s.data.profiles)) return s
+          return {
+            ...s,
+            data: {
+              ...s.data,
+              profiles: s.data.profiles.map((p) => (p.name === updatedProfile.name ? updatedProfile : p)),
+            },
+          }
+        })
+      }, [])
+
       const doToggleMount = useCallback(async (profileName, pkg, mounted) => {
+        if (runningTask && runningTask.busyProfiles && runningTask.busyProfiles.has(profileName)) {
+          showToast(profileName + ' 正在执行安装/卸载，请稍候', 'err')
+          return
+        }
+        const cellKey = profileName + '/' + pkg
+        if ([...pendingCells].some((k) => k.startsWith(profileName + '/'))) return
+        setPendingCells((prev) => {
+          const next = new Set(prev)
+          next.add(cellKey)
+          return next
+        })
         try {
-          await apiPost('mount', { profile: profileName, pkg, mounted })
+          const res = await apiPost('mount', { profile: profileName, pkg, mounted })
+          if (res && res.profile) patchProfileInState(res.profile)
+          else load()
           showToast(profileName + (mounted ? '：已启用 ' : '：已停用 ') + pkg + (profileName === runningProfile ? '（重启生效）' : ''))
-          load()
         } catch (e) {
           showToast(String(e.message || e), 'err')
+        } finally {
+          setPendingCells((prev) => {
+            const next = new Set(prev)
+            next.delete(cellKey)
+            return next
+          })
         }
-      }, [load, runningProfile, showToast])
+      }, [load, patchProfileInState, pendingCells, runningProfile, runningTask, showToast])
+
+      const runFillStep = useCallback(async (pkg, profileName) => {
+        let spec
+        for (const pr of profiles) {
+          if (pr.deps && typeof pr.deps[pkg] === 'string' && pr.deps[pkg]) { spec = pr.deps[pkg]; break }
+        }
+        return apiPost('fill', { pkg, profiles: [profileName], ...(spec ? { version: spec } : {}) })
+      }, [profiles])
 
       const doFillOne = useCallback(async (pkg, targetProfiles) => {
-        setBusy(true)
+        if (runningTask) {
+          showToast(t('taskBusy'), 'err')
+          return
+        }
+        const targets = [...targetProfiles]
+        if (!targets.length) return
+        cancelTaskRef.current = false
+        setRunningTask({
+          action: 'fill',
+          label: '正在装入 ' + pkg,
+          sub: targets[0],
+          step: 1,
+          total: targets.length,
+          targets: new Set(targets.map((p) => p + '/' + pkg)),
+          busyProfiles: new Set(targets),
+          cancellable: targets.length > 1,
+          stopping: false,
+          startedAt: Date.now(),
+        })
+        const fails = []
+        let doneCount = 0
+        let stopped = false
         try {
-          let spec
-          for (const pr of profiles) {
-            if (pr.deps && typeof pr.deps[pkg] === 'string' && pr.deps[pkg]) { spec = pr.deps[pkg]; break }
+          for (let i = 0; i < targets.length; i++) {
+            if (cancelTaskRef.current) { stopped = true; break }
+            const profileName = targets[i]
+            setRunningTask((cur) => (cur ? { ...cur, step: i + 1, sub: cur.stopping ? cur.sub : profileName } : cur))
+            try {
+              const res = await runFillStep(pkg, profileName)
+              if (res.state) patchState(res.state)
+              if (res.ok === false) {
+                const msg = (res.results || []).filter((r) => !r.ok).map((r) => r.message).join(' · ') || t('failed')
+                fails.push(profileName + ': ' + msg)
+              } else {
+                doneCount += 1
+              }
+            } catch (e) {
+              fails.push(profileName + ': ' + String(e.message || e))
+            }
           }
-          const res = await apiPost('fill', { pkg, profiles: targetProfiles, ...(spec ? { version: spec } : {}) })
-          if (res.state) patchState(res.state)
-          else load()
-          if (res.ok === false) {
-            const msg = (res.results || []).filter((r) => !r.ok).map((r) => r.profile + ': ' + r.message).join(' · ')
-            showToast(msg || t('failed'), 'err')
+          if (!targets.length) load()
+          if (stopped) {
+            const skipCount = targets.length - doneCount - fails.length
+            reportClientLog({ level: 'warn', logAction: 'fill', target: pkg, ok: true, summary: '用户中止剩余装入（完成 ' + doneCount + '，跳过 ' + skipCount + '）' })
+            showToast('已停止后续装入：完成 ' + doneCount + ' 个' + (fails.length ? '，失败 ' + fails.length + ' 个' : ''), fails.length ? 'err' : 'ok')
+          } else if (fails.length) {
+            showToast(fails.join(' · '), 'err')
           } else {
             showToast('已装入 ' + pkg)
           }
-        } catch (e) {
-          showToast(String(e.message || e), 'err')
         } finally {
-          setBusy(false)
+          cancelTaskRef.current = false
+          setRunningTask(null)
         }
-      }, [load, patchState, profiles, showToast])
+      }, [load, patchState, runFillStep, runningTask, showToast])
 
       const doUninstall = useCallback(async (pkg, targetProfiles) => {
-        setBusy(true)
+        if (runningTask) {
+          showToast(t('taskBusy'), 'err')
+          return
+        }
+        const targets = [...targetProfiles]
+        if (!targets.length) return
+        cancelTaskRef.current = false
+        setRunningTask({
+          action: 'uninstall',
+          label: '正在卸载 ' + pkg,
+          sub: targets[0],
+          step: 1,
+          total: targets.length,
+          targets: new Set(targets.map((p) => p + '/' + pkg)),
+          busyProfiles: new Set(targets),
+          cancellable: targets.length > 1,
+          stopping: false,
+          startedAt: Date.now(),
+        })
+        const fails = []
+        let doneCount = 0
+        let stopped = false
         try {
-          const res = await apiPost('uninstall', { pkg, profiles: targetProfiles })
-          if (res.state) patchState(res.state)
-          else load()
-          if (res.ok === false) {
-            const msg = (res.results || []).filter((r) => !r.ok).map((r) => r.profile + ': ' + r.message).join(' · ')
-            showToast(msg || t('failed'), 'err')
+          for (let i = 0; i < targets.length; i++) {
+            if (cancelTaskRef.current) { stopped = true; break }
+            const profileName = targets[i]
+            setRunningTask((cur) => (cur ? { ...cur, step: i + 1, sub: cur.stopping ? cur.sub : profileName } : cur))
+            try {
+              const res = await apiPost('uninstall', { pkg, profiles: [profileName] })
+              if (res.state) patchState(res.state)
+              if (res.ok === false) {
+                const msg = (res.results || []).filter((r) => !r.ok).map((r) => r.message).join(' · ') || t('failed')
+                fails.push(profileName + ': ' + msg)
+              } else {
+                doneCount += 1
+              }
+            } catch (e) {
+              fails.push(profileName + ': ' + String(e.message || e))
+            }
+          }
+          if (stopped) {
+            const skipCount = targets.length - doneCount - fails.length
+            reportClientLog({ level: 'warn', logAction: 'uninstall', target: pkg, ok: true, summary: '用户中止剩余卸载（完成 ' + doneCount + '，跳过 ' + skipCount + '）' })
+            showToast('已停止后续卸载：完成 ' + doneCount + ' 个' + (fails.length ? '，失败 ' + fails.length + ' 个' : ''), fails.length ? 'err' : 'ok')
+          } else if (fails.length) {
+            showToast(fails.join(' · '), 'err')
           } else {
             showToast('已彻底卸载 ' + pkg)
           }
-        } catch (e) {
-          showToast(String(e.message || e), 'err')
         } finally {
-          setBusy(false)
+          cancelTaskRef.current = false
+          setRunningTask(null)
         }
-      }, [load, patchState, showToast])
+      }, [patchState, runningTask, showToast])
 
       const doToggleFav = useCallback(async (pkg) => {
         const next = !favSet.has(pkg)
@@ -1018,6 +1443,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
           const detail = await apiPost('detail', { pkg })
           setDrawer((cur) => (cur && cur.kind === 'detail' && cur.pkg === pkg ? { ...cur, loading: false, detail } : cur))
         } catch (e) {
+          setUnreadError(true)
           setDrawer((cur) => (cur && cur.kind === 'detail' && cur.pkg === pkg ? { ...cur, loading: false, error: String(e.message || e) } : cur))
         }
       }, [notes])
@@ -1027,9 +1453,52 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
         setDrawer({ kind: 'ai', pkgs: [...pkgs], focus: focus || 'balance', loading: true, result: null })
         try {
           const result = await apiPost('ai-compare', { pkgs, focus: focus || 'balance' })
+          if (result && result.ok === false) setUnreadError(true)
           setDrawer((cur) => (cur && cur.kind === 'ai' ? { ...cur, loading: false, result } : cur))
         } catch (e) {
+          setUnreadError(true)
           setDrawer((cur) => (cur && cur.kind === 'ai' ? { ...cur, loading: false, result: { ok: false, error: String(e.message || e) } } : cur))
+        }
+      }, [])
+
+      const openLogsDrawer = useCallback(async (errorsOnly) => {
+        const only = Boolean(errorsOnly)
+        setTopMenuOpen(false)
+        setUnreadError(false)
+        setDrawer({ kind: 'logs', loading: true, errorsOnly: only, logs: [], total: 0, errorCount: 0, env: null, expanded: {}, error: '' })
+        try {
+          const res = await fetch(ROUTE + 'logs' + (only ? '?errorsOnly=1' : ''))
+          const text = await res.text()
+          let data = null
+          try { data = text ? JSON.parse(text) : null } catch { data = null }
+          if (res.status === 404 || (!res.ok && !data)) {
+            throw new Error('后端日志接口未就绪（HTTP ' + res.status + '，若刚更新插件请重启 DSH 生效）')
+          }
+          if (!res.ok || !data || data.error) throw new Error((data && data.error) || 'HTTP ' + res.status)
+          setDrawer((cur) => (cur && cur.kind === 'logs'
+            ? {
+                ...cur,
+                loading: false,
+                errorsOnly: only,
+                logs: Array.isArray(data.logs) ? data.logs : [],
+                total: Number(data.total || 0),
+                errorCount: Number(data.errorCount || 0),
+                env: data.env || null,
+              }
+            : cur))
+        } catch (e) {
+          const msg = String((e && e.message) || e)
+          const fallbackLogs = only ? clientLogs.filter((l) => !l.ok || l.level === 'error') : [...clientLogs]
+          setDrawer((cur) => (cur && cur.kind === 'logs'
+            ? {
+                ...cur,
+                loading: false,
+                error: msg,
+                logs: fallbackLogs,
+                total: clientLogs.length,
+                errorCount: clientLogs.filter((l) => !l.ok || l.level === 'error').length,
+              }
+            : cur))
         }
       }, [])
 
@@ -1057,30 +1526,93 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
       }, [profiles])
 
       const executeSync = useCallback(async (pkgs, targetList) => {
+        if (runningTask) {
+          showToast(t('taskBusy'), 'err')
+          return
+        }
+        const steps = []
+        for (const pkg of pkgs) {
+          for (const pName of targetList) {
+            const pr = profiles.find((x) => x.name === pName)
+            if (!pr) continue
+            const st = stateOf(pr, pkg)
+            if (st === 'off') steps.push({ kind: 'mount', pkg, profile: pName })
+            else if (st === 'none') steps.push({ kind: 'fill', pkg, profile: pName })
+          }
+        }
         setModal(null)
-        setBusy(true)
+        if (!steps.length) {
+          showToast('目标 Profile 已全部启用所选插件')
+          return
+        }
+        cancelTaskRef.current = false
+        setRunningTask({
+          action: 'sync',
+          label: '正在同步 ' + steps[0].pkg,
+          sub: steps[0].profile + (steps[0].kind === 'mount' ? '（启用）' : '（装入并启用）'),
+          step: 1,
+          total: steps.length,
+          targets: new Set(steps.map((s) => s.profile + '/' + s.pkg)),
+          busyProfiles: new Set(steps.map((s) => s.profile)),
+          cancellable: steps.length > 1,
+          stopping: false,
+          startedAt: Date.now(),
+        })
+        const fails = []
+        let doneCount = 0
+        let stopped = false
         try {
-          for (const pkg of pkgs) {
-            const needFill = []
-            for (const pName of targetList) {
-              const pr = profiles.find((x) => x.name === pName)
-              if (!pr) continue
-              const st = stateOf(pr, pkg)
-              if (st === 'off') await apiPost('mount', { profile: pName, pkg, mounted: true })
-              else if (st === 'none') needFill.push(pName)
+          for (let i = 0; i < steps.length; i++) {
+            if (cancelTaskRef.current) { stopped = true; break }
+            const st = steps[i]
+            setRunningTask((cur) => (cur ? {
+              ...cur,
+              label: '正在同步 ' + st.pkg,
+              sub: cur.stopping ? cur.sub : (st.profile + (st.kind === 'mount' ? '（启用）' : '（装入并启用）')),
+              step: i + 1,
+            } : cur))
+            try {
+              if (st.kind === 'mount') {
+                const res = await apiPost('mount', { profile: st.profile, pkg: st.pkg, mounted: true })
+                if (res && res.profile) patchProfileInState(res.profile)
+                doneCount += 1
+              } else {
+                const res = await runFillStep(st.pkg, st.profile)
+                if (res.state) patchState(res.state)
+                if (res.ok === false) {
+                  const msg = (res.results || []).filter((r) => !r.ok).map((r) => r.message).join(' · ') || t('failed')
+                  fails.push(st.profile + '/' + st.pkg + ': ' + msg)
+                } else {
+                  doneCount += 1
+                }
+              }
+            } catch (e) {
+              fails.push(st.profile + '/' + st.pkg + ': ' + String(e.message || e))
             }
-            if (needFill.length) await doFillOne(pkg, needFill)
           }
           load()
-          showToast('同步完成')
-        } catch (e) {
-          showToast(String(e.message || e), 'err')
+          if (stopped) {
+            const skipCount = steps.length - doneCount - fails.length
+            reportClientLog({ level: 'warn', logAction: 'sync', target: pkgs.join(', '), ok: true, summary: '用户中止剩余同步（完成 ' + doneCount + '，跳过 ' + skipCount + '）' })
+            showToast('已停止后续同步：完成 ' + doneCount + ' 项' + (fails.length ? '，失败 ' + fails.length + ' 项' : ''), fails.length ? 'err' : 'ok')
+          } else if (fails.length) {
+            showToast('部分同步失败：' + fails[0] + (fails.length > 1 ? ' 等 ' + fails.length + ' 项' : ''), 'err')
+          } else {
+            showToast('同步完成（共 ' + doneCount + ' 项）')
+          }
         } finally {
-          setBusy(false)
+          cancelTaskRef.current = false
+          setRunningTask(null)
         }
-      }, [doFillOne, load, profiles, showToast])
+      }, [load, patchProfileInState, patchState, profiles, runFillStep, runningTask, showToast])
 
       const renderStateCell = (pkg, pr) => {
+        const cellKey = pr.name + '/' + pkg
+        if (pendingCells.has(cellKey) || (runningTask && runningTask.targets && runningTask.targets.has(cellKey))) {
+          return h('button', {
+            type: 'button', className: 'cxpStBtn pending', disabled: true, title: t('processing'),
+          }, h('span', { className: 'cxpSpin sm', 'aria-hidden': true }), t('processing'))
+        }
         const st = stateOf(pr, pkg)
         if (st === 'on') {
           return h('button', {
@@ -1119,12 +1651,6 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
           }
           return next
         })
-      }
-
-      const overlapHint = (items) => {
-        if (items.length < 2) return ''
-        const hits = profiles.filter((pr) => items.filter((pkg) => stateOf(pr, pkg) === 'on').length >= 2).map((pr) => pr.name)
-        return hits.length ? hits.join('、') + ' 同时启用多个' : ''
       }
 
       /* ---- Render Matrix ---- */
@@ -1184,7 +1710,6 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
                   const selN = sec.items.filter((p) => selectedPkgs.has(p)).length
                   const allSel = sec.items.length > 0 && selN === sec.items.length
                   const someSel = selN > 0 && !allSel
-                  const hint = overlapHint(sec.items)
                   return [
                     h('tr', {
                       key: 'grp-' + sec.id,
@@ -1204,8 +1729,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
                             h('button', {
                               type: 'button', className: 'cxpGrpBtn',
                               onClick: () => setCollapsed((c) => ({ ...c, [sec.id]: !c[sec.id] })),
-                            }, h('span', null, isCol ? '▸' : '▾'), h('span', null, sec.name), h('span', { className: 'cxpGrpCnt' }, sec.items.length)),
-                            hint ? h('span', { className: 'cxpGrpNote' }, h('span', { className: 'cxpDotWarn' }), hint) : null)))),
+                            }, h('span', { className: 'cxpGrpArrow' }, isCol ? '▸' : '▾'), h('span', null, sec.name), h('span', { className: 'cxpGrpCnt' }, sec.items.length)))))),
                     ...(isCol ? [] : sec.items.map((pkg) => {
                       const m = metaMap[pkg] || {}
                       const isSel = selectedPkgs.has(pkg)
@@ -1259,7 +1783,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
                                 onClick: () => {
                                   setOpenMenuPkg('')
                                   const installedOn = profiles.filter((pr) => stateOf(pr, pkg) !== 'none').map((pr) => pr.name)
-                                  setModal({ kind: 'uninstall', pkg, targets: new Set(), options: installedOn })
+                                  setModal({ kind: 'uninstall', pkg, targets: new Set(), options: installedOn, step: 1 })
                                 },
                               }, t('uninstallPkg')) : null) : null)))
                     })),
@@ -1315,8 +1839,8 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
                     onClick: () => setModal({ kind: 'cloneFrom', target: pr.name }),
                   }, t('importPairing')),
                   h('button', {
-                    type: 'button', className: 'cxpBtn sm danger', disabled: isLive,
-                    title: isLive ? '当前正在运行的 Profile 不可删除' : '',
+                    type: 'button', className: 'cxpBtn sm danger', disabled: isLive || busy,
+                    title: isLive ? '当前正在运行的 Profile 不可删除' : (busy ? t('taskBusy') : ''),
                     onClick: () => setModal({ kind: 'deleteProfile', name: pr.name, confirmInput: '' }),
                   }, t('deleteProfile')))),
               sections.filter((s) => s.items.length > 0).map((sec) => {
@@ -1328,7 +1852,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
                       type: 'button', className: 'cxpPmGrpBtn',
                       onClick: () => setCollapsed((c) => ({ ...c, [sec.id]: !c[sec.id] })),
                     }, h('span', null, isCol ? '▸' : '▾'), h('span', null, sec.name)),
-                    h('span', { style: onN >= 2 ? { color: 'var(--cxp-warn)' } : undefined }, onN + ' / ' + sec.items.length + ' 启用')),
+                    h('span', null, onN + ' / ' + sec.items.length + ' 启用')),
                   isCol ? null : h('div', { className: 'cxpPmCard' },
                     sec.items.map((pkg) => {
                       const st = stateOf(pr, pkg)
@@ -1342,14 +1866,8 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
                         h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flex: 'none' } },
                           renderStateCell(pkg, pr),
                           st !== 'none' && !isBuiltin(pkg) ? h('button', {
-                            type: 'button', className: 'cxpBtn ghost sm', style: { color: 'var(--cxp-err)' },
-                            onClick: () => setModal({
-                              title: '从 ' + pr.name + ' 彻底卸载 ' + pkg,
-                              desc: '将执行 dsh plugin remove 从该 Profile 移除此插件包。',
-                              actionLabel: '确认卸载',
-                              danger: true,
-                              onConfirm: async () => { setModal(null); await doUninstall(pkg, [pr.name]) },
-                            }),
+                            type: 'button', className: 'cxpBtn ghost sm', style: { color: 'var(--cxp-err)' }, disabled: busy,
+                            onClick: () => setModal({ kind: 'uninstall', pkg, targets: new Set([pr.name]), options: [pr.name], step: 1 }),
                           }, t('uninstall')) : null))
                     })))
               }))))
@@ -1358,6 +1876,91 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
       /* ---- Render Drawer ---- */
       const renderDrawer = () => {
         if (!drawer) return null
+        if (drawer.kind === 'logs') {
+          const items = drawer.logs || []
+          return h('div', { className: 'cxpDrawerMask', onClick: (e) => { if (e.target === e.currentTarget) setDrawer(null) } },
+            h('div', { className: 'cxpDrawer' },
+              h('div', { className: 'cxpDrawerHead' },
+                h('div', null,
+                  h('div', { style: { fontSize: 14, fontWeight: 600 } }, t('logsTitle')),
+                  h('div', { style: { fontSize: 12, color: 'var(--cxp-ink-s)', marginTop: 2 } }, t('logsSub'))),
+                h('button', { type: 'button', className: 'cxpBtn sm ghost', onClick: () => setDrawer(null) }, '✕')),
+              h('div', { className: 'cxpDrawerBody' },
+                h('div', { className: 'cxpLogBar' },
+                  h('div', { className: 'cxpPills' },
+                    h('button', {
+                      type: 'button', className: 'cxpPill' + (!drawer.errorsOnly ? ' active' : ''),
+                      onClick: () => openLogsDrawer(false),
+                    }, t('logsAll'), h('span', { className: 'cxpPillNum' }, drawer.total || 0)),
+                    h('button', {
+                      type: 'button', className: 'cxpPill' + (drawer.errorsOnly ? ' active' : ''),
+                      onClick: () => openLogsDrawer(true),
+                    }, t('logsErrorsOnly'), h('span', { className: 'cxpPillNum' }, drawer.errorCount || 0))),
+                  h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                    h('button', { type: 'button', className: 'cxpBtn sm', onClick: () => openLogsDrawer(drawer.errorsOnly) }, t('refresh')),
+                    h('button', {
+                      type: 'button', className: 'cxpBtn sm',
+                      onClick: async () => {
+                        const ok = await copyText(formatDiagnostics({
+                          env: drawer.env,
+                          logs: items,
+                          extraError: drawer.error || (state.status === 'error' ? state.error : ''),
+                          profiles,
+                        }))
+                        showToast(ok ? '已复制诊断信息' : '复制失败，请手动查看', ok ? 'ok' : 'err')
+                      },
+                    }, t('copyDiagnostics')),
+                    h('button', {
+                      type: 'button', className: 'cxpBtn sm danger',
+                      disabled: drawer.loading || (drawer.total || 0) === 0,
+                      onClick: async () => {
+                        try {
+                          const res = await apiPost('logs', { action: 'clear' })
+                          setDrawer((cur) => (cur && cur.kind === 'logs'
+                            ? { ...cur, logs: [], total: 0, errorCount: 0, expanded: {}, env: res.env || cur.env }
+                            : cur))
+                          showToast('日志已清空')
+                        } catch (e) {
+                          showToast(String(e.message || e), 'err')
+                        }
+                      },
+                    }, t('clearLogs')))),
+                drawer.env ? h('div', { className: 'cxpDCard' },
+                  h('h4', null, '运行环境摘要'),
+                  h('div', { className: 'cxpEnvGrid' },
+                    h('span', null, '当前 Profile'), h('span', null, (drawer.env.runningProfile || '—') + '（共 ' + (drawer.env.profileCount || 0) + ' 个）'),
+                    h('span', null, '运行平台'), h('span', null, (drawer.env.node || '') + ' · ' + (drawer.env.platform || '') + '/' + (drawer.env.arch || '')),
+                    h('span', null, '日志文件'), h('span', { title: drawer.env.logFile || '' }, drawer.env.logFile || ''))) : null,
+                drawer.loading ? h('div', { className: 'cxpDCard' }, '读取日志…') : null,
+                drawer.error ? h('div', { className: 'cxpDCard cxpErr' }, drawer.error) : null,
+                !drawer.loading && !drawer.error && items.length === 0 ? h('div', { className: 'cxpDCard', style: { color: 'var(--cxp-ink-t)' } }, t('noLogs')) : null,
+                items.length ? h('div', { className: 'cxpLogList' },
+                  items.map((item, idx) => {
+                    const isErr = !item.ok || item.level === 'error'
+                    const isWarn = !isErr && item.level === 'warn'
+                    const lvlCls = isErr ? 'err' : isWarn ? 'warn' : 'ok'
+                    const lvlTxt = isErr ? 'ERR' : isWarn ? 'WARN' : 'OK'
+                    const expKey = (item.time || '') + '-' + idx
+                    const isExp = Boolean(drawer.expanded && drawer.expanded[expKey])
+                    return h('div', { key: expKey, className: 'cxpLogItem' + (isErr ? ' err' : '') },
+                      h('div', { className: 'cxpLogHead' },
+                        h('div', { className: 'cxpLogMeta' },
+                          h('span', { className: 'cxpLogLvl ' + lvlCls }, lvlTxt),
+                          h('span', { className: 'cxpMiniTag', style: { fontFamily: 'var(--cxp-mono)' } }, item.action || 'op'),
+                          item.target ? h('span', { style: { fontFamily: 'var(--cxp-mono)', color: 'var(--cxp-ink)', fontSize: 11.5 } }, item.target) : null,
+                          item.durationMs > 0 ? h('span', { style: { color: 'var(--cxp-ink-t)', fontSize: 11 } }, item.durationMs + 'ms') : null),
+                        h('span', { className: 'cxpLogTime' }, String(item.time || '').replace('T', ' ').slice(0, 19))),
+                      item.summary ? h('div', { className: 'cxpLogSummary' }, item.summary) : null,
+                      item.detail ? h('div', null,
+                        h('button', {
+                          type: 'button', className: 'cxpBtn ghost sm', style: { padding: '0 6px', height: 22 },
+                          onClick: () => setDrawer((cur) => (cur && cur.kind === 'logs'
+                            ? { ...cur, expanded: { ...(cur.expanded || {}), [expKey]: !isExp } }
+                            : cur)),
+                        }, isExp ? t('collapseOutput') : t('expandOutput')),
+                        isExp ? h('pre', { className: 'cxpCode cxpLogPre' }, item.detail) : null) : null)
+                  })) : null)))
+        }
         if (drawer.kind === 'detail') {
           const pkg = drawer.pkg
           const d = drawer.detail || {}
@@ -1511,6 +2114,22 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
 
         if (modal.kind === 'move') {
           const opts = [...savedGroups.map((g) => ({ id: g.name, label: g.name })), { id: '', label: t('ungrouped') }]
+          const createInlineGroup = async () => {
+            const gName = (modal.newName || '').trim()
+            if (!gName) return
+            if (gName.length > 40) return showToast('分组名最多 40 字', 'err')
+            const exists = savedGroups.find((g) => g.name === gName)
+            if (exists) {
+              setModal((m) => (m && m.kind === 'move' ? { ...m, target: exists.name, newName: '' } : m))
+              return showToast('已选中已有分组：' + exists.name)
+            }
+            try {
+              const res = await apiPost('groups', { groups: [...savedGroups, { name: gName, packages: [] }] })
+              setState((s) => (s.data ? { ...s, data: { ...s.data, groups: res.groups } } : s))
+              setModal((m) => (m && m.kind === 'move' ? { ...m, target: gName, newName: '' } : m))
+              showToast('已新建并选中：' + gName)
+            } catch (e) { showToast(String(e.message || e), 'err') }
+          }
           return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
             h('div', { className: 'cxpModal' },
               h('h3', null, '移入分组（' + modal.pkgs.length + ' 项）'),
@@ -1523,12 +2142,32 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
                     style: { justifyContent: 'space-between', width: '100%' },
                     onClick: () => setModal((m) => ({ ...m, target: o.id })),
                   }, h('span', null, o.label), h('span', { className: 'cxpVchk' + (on ? ' checked' : '') }, on ? h(CheckIcon) : null))
-                })),
+                }),
+                h('div', { className: 'cxpMoveNew' },
+                  h('input', {
+                    className: 'cxpInp',
+                    style: { height: 28, fontSize: 12 },
+                    value: modal.newName || '',
+                    placeholder: '或输入新分组名…',
+                    onChange: (e) => setModal((m) => ({ ...m, newName: e.target.value })),
+                    onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); createInlineGroup() } },
+                  }),
+                  h('button', {
+                    type: 'button', className: 'cxpBtn sm',
+                    disabled: !(modal.newName || '').trim(),
+                    onClick: createInlineGroup,
+                  }, '+ 新建'))),
               h('div', { className: 'cxpModalActs' },
                 h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('cancel')),
                 h('button', {
                   type: 'button', className: 'cxpBtn pri',
-                  onClick: () => { const { pkgs, target } = modal; setModal(null); persistGroupMove(pkgs, target) },
+                  onClick: () => {
+                    const typed = (modal.newName || '').trim()
+                    if (typed && typed.length > 40) return showToast('分组名最多 40 字', 'err')
+                    const { pkgs, target } = modal
+                    setModal(null)
+                    persistGroupMove(pkgs, typed || target)
+                  },
                 }, t('confirm')))))
         }
 
@@ -1609,11 +2248,39 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
             if (next.has(name)) next.delete(name); else next.add(name)
             return { ...m, targets: next }
           })
+          const selected = [...modal.targets]
+          const step = modal.step || 1
+          if (step === 2) {
+            const includesLive = runningProfile && modal.targets.has(runningProfile)
+            return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
+              h('div', { className: 'cxpModal' },
+                h('h3', null, '二次确认：彻底卸载 ' + modal.pkg),
+                h('div', { className: 'cxpWarnBox' },
+                  h('div', { style: { fontWeight: 600, marginBottom: 4 } }, '将从以下 ' + selected.length + ' 个 Profile 彻底移除：'),
+                  h('div', { style: { fontFamily: 'var(--cxp-mono)', color: 'var(--cxp-err)', marginBottom: 6 } }, selected.join('、')),
+                  h('div', { style: { color: 'var(--cxp-ink-m)' } }, '将从 dsh.profile.bundles 摘除，并清理依赖与本地包目录，操作不可撤销。'),
+                  includesLive ? h('div', { style: { color: 'var(--cxp-warn)', marginTop: 4 } }, '包含当前运行中 Profile（' + runningProfile + '），卸载后需重启 DSH 生效。') : null),
+                h('div', { className: 'cxpModalActs' },
+                  h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal((m) => ({ ...m, step: 1 })) }, '上一步'),
+                  h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('cancel')),
+                  h('button', {
+                    type: 'button', className: 'cxpBtn danger', disabled: busy || selected.length === 0,
+                    onClick: async () => { const { pkg, targets } = modal; setModal(null); await doUninstall(pkg, [...targets]) },
+                  }, '确认彻底卸载'))))
+          }
           return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
             h('div', { className: 'cxpModal' },
               h('h3', null, '彻底卸载 ' + modal.pkg),
               h('p', null, modal.options.length ? '选择要移除此插件的 Profile：' : '没有任何 Profile 安装了此插件。'),
               modal.options.length ? h('div', { className: 'cxpModalBox' },
+                modal.options.length > 1 ? h('div', { style: { display: 'flex', justifyContent: 'flex-end' } },
+                  h('button', {
+                    type: 'button', className: 'cxpBtn ghost sm',
+                    onClick: () => setModal((m) => {
+                      const allOn = m.targets.size === m.options.length
+                      return { ...m, targets: allOn ? new Set() : new Set(m.options) }
+                    }),
+                  }, modal.targets.size === modal.options.length ? '清空选择' : '全选')) : null,
                 h('div', { className: 'cxpOptGrid' },
                   modal.options.map((pName) => {
                     const on = modal.targets.has(pName)
@@ -1621,14 +2288,14 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
                       key: pName, type: 'button',
                       className: 'cxpOptPill' + (on ? ' active' : ''),
                       onClick: () => toggleT(pName),
-                    }, h('span', { className: 'cxpVchk' + (on ? ' checked' : '') }, on ? h(CheckIcon) : null), pName)
+                    }, h('span', { className: 'cxpVchk' + (on ? ' checked' : '') }, on ? h(CheckIcon) : null), pName + (pName === runningProfile ? '（运行中）' : ''))
                   }))) : null,
               h('div', { className: 'cxpModalActs' },
                 h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('cancel')),
                 modal.options.length ? h('button', {
                   type: 'button', className: 'cxpBtn danger', disabled: busy || modal.targets.size === 0,
-                  onClick: async () => { const { pkg, targets } = modal; setModal(null); await doUninstall(pkg, [...targets]) },
-                }, '确认卸载') : null)))
+                  onClick: () => setModal((m) => ({ ...m, step: 2 })),
+                }, '下一步') : null)))
         }
 
         if (modal.kind === 'createProfile') {
@@ -1656,18 +2323,30 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
                 h('button', {
                   type: 'button', className: 'cxpBtn pri', disabled: busy || !PROFILE_RE.test((modal.name || '').trim()),
                   onClick: async () => {
+                    if (runningTask) return showToast(t('taskBusy'), 'err')
                     const pName = modal.name.trim()
                     const label = modal.label.trim()
                     const base = modal.base
                     setModal(null)
-                    setBusy(true)
+                    setRunningTask({
+                      action: 'createProfile',
+                      label: '正在创建 Profile ' + pName,
+                      sub: base !== '__template' ? '克隆搭配并安装依赖…' : '初始化 Profile 配置…',
+                      step: 1,
+                      total: 1,
+                      targets: new Set(),
+                      busyProfiles: new Set([pName]),
+                      cancellable: false,
+                      stopping: false,
+                      startedAt: Date.now(),
+                    })
                     try {
                       const res = await apiPost('profile', { action: 'create', name: pName, label, base })
                       if (res.state) patchState(res.state)
                       setActiveProfile(pName)
                       showToast(res.warning ? '已创建，但装依赖提示：' + res.warning : '已创建 Profile：' + pName, res.warning ? 'err' : 'ok')
                     } catch (e) { showToast(String(e.message || e), 'err') }
-                    finally { setBusy(false) }
+                    finally { setRunningTask(null) }
                   },
                 }, '创建'))))
         }
@@ -1710,10 +2389,23 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
               h('div', { className: 'cxpModalActs' },
                 h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('cancel')),
                 h('button', {
-                  type: 'button', className: 'cxpBtn danger', disabled: modal.confirmInput.trim() !== modal.name,
+                  type: 'button', className: 'cxpBtn danger', disabled: busy || modal.confirmInput.trim() !== modal.name,
                   onClick: async () => {
+                    if (runningTask) return showToast(t('taskBusy'), 'err')
                     const pName = modal.name
                     setModal(null)
+                    setRunningTask({
+                      action: 'deleteProfile',
+                      label: '正在删除 Profile ' + pName,
+                      sub: '清理目录与配置…',
+                      step: 1,
+                      total: 1,
+                      targets: new Set(),
+                      busyProfiles: new Set([pName]),
+                      cancellable: false,
+                      stopping: false,
+                      startedAt: Date.now(),
+                    })
                     try {
                       const res = await apiPost('profile', { action: 'delete', name: pName })
                       if (res.state) {
@@ -1723,6 +2415,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
                       }
                       showToast('已删除 Profile：' + pName)
                     } catch (e) { showToast(String(e.message || e), 'err') }
+                    finally { setRunningTask(null) }
                   },
                 }, '永久删除'))))
         }
@@ -1773,7 +2466,9 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
             onClick: () => setModal({ kind: 'installNew', pkg: '', group: '', targets: new Set(profiles.map((p) => p.name)) }),
           }, t('installNew')),
           h('button', { type: 'button', className: 'cxpBtn', onClick: () => load(true), disabled: state.status === 'loading' }, t('refresh')),
-          h('button', { type: 'button', className: 'cxpBtn', onClick: () => setTopMenuOpen((v) => !v) }, t('more')),
+          h('button', { type: 'button', className: 'cxpBtn cxpMoreBtn', onClick: () => setTopMenuOpen((v) => !v) },
+            t('more'),
+            unreadError ? h('span', { className: 'cxpRedDot', title: t('unreadErrorsHint'), 'aria-label': t('unreadErrorsHint') }) : null),
           topMenuOpen ? h('div', { className: 'cxpMenu', style: { top: 36 } },
             h('button', { type: 'button', className: 'cxpMenuItem', onClick: () => { setTopMenuOpen(false); setModal({ kind: 'newGroup', name: '' }) } }, t('newGroup')),
             h('button', { type: 'button', className: 'cxpMenuItem', onClick: () => { setTopMenuOpen(false); setShowOfficial((v) => !v) } },
@@ -1781,6 +2476,9 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
             hiddenSet.size > 0 ? h('button', { type: 'button', className: 'cxpMenuItem', onClick: () => { setTopMenuOpen(false); setShowHidden((v) => !v) } },
               h('span', null, t('showHidden') + ' (' + hiddenSet.size + ')'), h('span', { style: { color: 'var(--cxp-pri)' } }, showHidden ? '✓' : '')) : null,
             h('div', { className: 'cxpMenuSep' }),
+            h('button', { type: 'button', className: 'cxpMenuItem', onClick: () => openLogsDrawer(false) },
+              h('span', null, t('openLogs')),
+              unreadError ? h('span', { className: 'cxpRedDot', title: t('unreadErrorsHint') }) : null),
             h('button', {
               type: 'button', className: 'cxpMenuItem',
               onClick: () => {
@@ -1819,7 +2517,26 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
         h('div', { className: 'cxpShell' }, topbar, content, dock),
         renderDrawer(),
         renderModal(),
-        toast ? h('div', { className: 'cxpToast ' + toastKind, role: 'status' }, toast) : null)
+        (toast || runningTask) ? h('div', { className: 'cxpToastStack' },
+          toast ? h('div', { className: 'cxpToast ' + toastKind, role: 'status' },
+            h('span', null, toast),
+            toastKind === 'err' ? h('button', {
+              type: 'button',
+              className: 'cxpToastLink',
+              onClick: () => { setToast(''); openLogsDrawer(true) },
+            }, t('viewLogDetail')) : null) : null,
+          runningTask ? h(RunningCapsule, {
+            task: runningTask,
+            elapsedSec,
+            onStop: () => {
+              cancelTaskRef.current = true
+              setRunningTask((cur) => (cur ? { ...cur, stopping: true, sub: t('stoppingHint') } : cur))
+            },
+          }) : null) : null)
+    }
+
+    function RootApp() {
+      return h(ErrorBoundary, null, h(App))
     }
 
     return {
@@ -1830,13 +2547,18 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px}
       stateOf,
       hasDiffAcross,
       renderMarkdown,
+      formatDiagnostics,
+      RunningCapsule,
+      ErrorFallback,
+      ErrorBoundary,
       App,
+      RootApp,
       apply: function* (ctx) {
         ctx.effect(() => injectCss(), 'dsh-cross-profile: stylesheet')
         ctx.effect(() => ctx.locale.register(NS, DICT), 'dsh-cross-profile: dictionaries')
         yield ctx.slots.inject(
           'main',
-          () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS }, App),
+          () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS }, RootApp),
         )
         yield ctx.slots.inject(
           'sidebar.panellist',

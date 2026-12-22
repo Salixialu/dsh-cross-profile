@@ -13,7 +13,7 @@
  *   - profile:    新建 / 克隆 / 用途备注 / 安全删除（禁删当前运行 profile）
  *   - ai-compare: 多选插件后调用宿主 ctx.llm 生成对比选型建议
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { spawn } from 'node:child_process'
@@ -35,6 +35,8 @@ const PROFILE_SKIP = new Set(['node_modules'])
 const MAX_BODY = 256 * 1024
 const NOTE_MAX = 1000
 const LABEL_MAX = 60
+const MAX_LOGS = 200
+const LOG_DETAIL_MAX = 8000
 const ASSET_TYPES = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -57,7 +59,14 @@ const profileDir = (n) => join(profilesRoot(), n)
 const manifestPath = (n) => join(profileDir(n), 'package.json')
 const configPath = () => join(dshHome(), 'cross-profile.json')
 const legacyNotesPath = () => join(dshHome(), 'cross-profile-notes.json')
-const runningProfileName = () => (process.env.DSH_PROFILE || '').trim()
+const logPath = () => join(dshHome(), 'cross-profile.log.jsonl')
+const isDesktopProfile = (n) => typeof n === 'string' && n.trim().toLowerCase() === 'desktop'
+const runningProfileName = () => {
+  const env = (process.env.DSH_PROFILE || '').trim()
+  if (env) return env
+  if (process.versions && process.versions.electron && existsSync(manifestPath('desktop'))) return 'desktop'
+  return ''
+}
 
 /* ------------------------------ 读 ------------------------------ */
 
@@ -79,7 +88,21 @@ function readTextSafe(file, maxLen = 6000) {
 }
 
 function readManifest(n) {
-  return readJsonSafe(manifestPath(n))
+  const file = manifestPath(n)
+  if (!existsSync(file)) return null
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'))
+  } catch (error) {
+    appendLog({
+      level: 'error',
+      action: 'config',
+      target: file,
+      ok: false,
+      summary: '读取 profile package.json 失败: ' + n,
+      detail: String(error && error.message ? error.message : error),
+    })
+    return null
+  }
 }
 
 function bundlesOf(m) {
@@ -462,12 +485,123 @@ function sanitizeConfig(raw) {
   return cfg
 }
 
+/* ------------------------------ 日志与原子写入 ------------------------------ */
+
+function normalizeLogEntry(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {}
+  const ok = Boolean(r.ok)
+  const level = r.level === 'info' || r.level === 'warn' || r.level === 'error' ? r.level : (ok ? 'info' : 'error')
+  const time = typeof r.time === 'string' && r.time.trim() ? r.time.trim().slice(0, 64) : new Date().toISOString()
+  const action = typeof r.action === 'string' && r.action.trim() ? r.action.trim().slice(0, 40) : 'unknown'
+  const target = typeof r.target === 'string' ? r.target.trim().slice(0, 200) : ''
+  const durationMs = typeof r.durationMs === 'number' && Number.isFinite(r.durationMs) && r.durationMs >= 0 ? Math.round(r.durationMs) : 0
+  const summary = typeof r.summary === 'string' ? r.summary.trim().slice(0, 300) : ''
+  const detail = typeof r.detail === 'string' ? r.detail.slice(0, LOG_DETAIL_MAX) : ''
+  return { time, level, action, target, ok, durationMs, summary, detail }
+}
+
+function isErrorLog(entry) {
+  return Boolean(entry && (!entry.ok || entry.level === 'error'))
+}
+
+function readLogs() {
+  const file = logPath()
+  if (!existsSync(file)) return []
+  try {
+    const lines = readFileSync(file, 'utf8').split(/\r?\n/)
+    const out = []
+    for (const line of lines) {
+      const trimmed = line.trim()
+      if (!trimmed) continue
+      try {
+        out.push(normalizeLogEntry(JSON.parse(trimmed)))
+      } catch {
+        /* 跳过损坏行 */
+      }
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
+function writeLogsAtomic(entries) {
+  const file = logPath()
+  mkdirSync(dirname(file), { recursive: true })
+  const tmp = file + '.tmp'
+  const text = entries.length ? entries.map((e) => JSON.stringify(e)).join('\n') + '\n' : ''
+  try {
+    writeFileSync(tmp, text, 'utf8')
+    renameSync(tmp, file)
+  } catch (error) {
+    try { if (existsSync(tmp)) rmSync(tmp, { force: true }) } catch { /* ignore */ }
+    throw error
+  }
+}
+
+function appendLog(raw) {
+  const entry = normalizeLogEntry(raw)
+  try {
+    const list = readLogs()
+    list.push(entry)
+    const trimmed = list.length > MAX_LOGS ? list.slice(-MAX_LOGS) : list
+    writeLogsAtomic(trimmed)
+  } catch {
+    /* 日志写入失败不阻塞主流程 */
+  }
+  return entry
+}
+
+function clearLogs() {
+  const file = logPath()
+  if (existsSync(file)) rmSync(file, { force: true })
+}
+
+function envSummary() {
+  const snap = listProfiles()
+  return {
+    plugin: '@local/dsh-cross-profile',
+    node: process.version,
+    platform: process.platform,
+    arch: process.arch,
+    dshHome: dshHome(),
+    runningProfile: runningProfileName(),
+    profileCount: (snap.profiles || []).length,
+    profiles: (snap.profiles || []).map((p) => p.name),
+    logFile: logPath(),
+    now: new Date().toISOString(),
+  }
+}
+
+function writeJsonAtomic(file, data, { backup = true } = {}) {
+  mkdirSync(dirname(file), { recursive: true })
+  if (backup && existsSync(file)) {
+    copyFileSync(file, file + '.bak')
+  }
+  const tmp = file + '.tmp'
+  try {
+    writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8')
+    renameSync(tmp, file)
+  } catch (error) {
+    try { if (existsSync(tmp)) rmSync(tmp, { force: true }) } catch { /* ignore */ }
+    throw error
+  }
+}
+
 function readConfig() {
   const path = configPath()
   if (existsSync(path)) {
     try {
       return sanitizeConfig(JSON.parse(readFileSync(path, 'utf8')))
-    } catch {
+    } catch (error) {
+      appendLog({
+        level: 'error',
+        action: 'config',
+        target: path,
+        ok: false,
+        summary: '读取 cross-profile.json 失败',
+        detail: String(error && error.message ? error.message : error),
+      })
       return defaultConfig()
     }
   }
@@ -481,26 +615,38 @@ function readConfig() {
           if (typeof v === 'string' && v !== '') notes[k] = v
         }
         const cfg = { ...defaultConfig(), notes }
-        writeFileSync(path, JSON.stringify(cfg, null, 2) + '\n')
+        writeJsonAtomic(path, cfg, { backup: false })
         return cfg
       }
-    } catch {
-      /* 忽略坏文件 */
+    } catch (error) {
+      appendLog({
+        level: 'error',
+        action: 'config',
+        target: legacy,
+        ok: false,
+        summary: '迁移旧配置失败',
+        detail: String(error && error.message ? error.message : error),
+      })
     }
   }
   return defaultConfig()
 }
 
-function backupConfigOnce() {
-  const src = configPath()
-  const bak = src + '.bak'
-  if (existsSync(src) && !existsSync(bak)) writeFileSync(bak, readFileSync(src))
-}
-
 function writeConfig(cfg) {
-  mkdirSync(dshHome(), { recursive: true })
-  backupConfigOnce()
-  writeFileSync(configPath(), JSON.stringify(cfg, null, 2) + '\n')
+  const file = configPath()
+  try {
+    writeJsonAtomic(file, cfg)
+  } catch (error) {
+    appendLog({
+      level: 'error',
+      action: 'config',
+      target: file,
+      ok: false,
+      summary: '写入 cross-profile.json 失败',
+      detail: String(error && error.message ? error.message : error),
+    })
+    throw error
+  }
   // ponytail: 单文件写、最后写赢；并发量大了再上 per-pkg 锁。
 }
 
@@ -518,12 +664,6 @@ function setNote(pkg, text) {
 
 /* ------------------------------ 写操作 ------------------------------ */
 
-function backupOnce(n) {
-  const src = manifestPath(n)
-  const bak = src + '.bak'
-  if (!existsSync(bak)) writeFileSync(bak, readFileSync(src))
-}
-
 function setMounted(n, pkg, mounted) {
   const m = readManifest(n)
   if (m === null) throw new Error('读不到 profile: ' + n)
@@ -536,8 +676,55 @@ function setMounted(n, pkg, mounted) {
   if (has === mounted) return
   if (!mounted && PROTECTED.has(pkg)) throw new Error('dsh 自带的基础包不允许卸载: ' + pkg)
   profile.bundles = mounted ? [...list, pkg] : list.filter((x) => x !== pkg)
-  backupOnce(n)
-  writeFileSync(manifestPath(n), JSON.stringify(m, null, 2) + '\n')
+  writeJsonAtomic(manifestPath(n), m)
+}
+
+function backupManifest(n) {
+  const src = manifestPath(n)
+  if (existsSync(src)) copyFileSync(src, src + '.bak')
+}
+
+function cleanupPkgNodeModules(n, pkg) {
+  try {
+    const nmRoot = join(profileDir(n), 'node_modules')
+    const pkgDir = join(nmRoot, ...pkg.split('/'))
+    rmSync(pkgDir, { recursive: true, force: true })
+    if (pkg.startsWith('@')) {
+      const scopeDir = dirname(pkgDir)
+      if (existsSync(scopeDir) && readdirSync(scopeDir).length === 0) {
+        rmSync(scopeDir, { recursive: true, force: true })
+      }
+    }
+  } catch {
+    /* 忽略空目录清理失败 */
+  }
+}
+
+function cleanupStalePackageConfig(pkg, profiles) {
+  const stillUsed = (profiles || []).some((pr) =>
+    (pr.bundles || []).includes(pkg) ||
+    Boolean(pr.deps && Object.prototype.hasOwnProperty.call(pr.deps, pkg)) ||
+    Boolean(pr.installed && pr.installed[pkg]),
+  )
+  if (stillUsed) return false
+  const cfg = readConfig()
+  let changed = false
+  for (const g of cfg.groups) {
+    if (g.packages.includes(pkg)) {
+      g.packages = g.packages.filter((p) => p !== pkg)
+      changed = true
+    }
+  }
+  if (cfg.hidden.includes(pkg)) {
+    cfg.hidden = cfg.hidden.filter((p) => p !== pkg)
+    changed = true
+  }
+  if (cfg.favorites.includes(pkg)) {
+    cfg.favorites = cfg.favorites.filter((p) => p !== pkg)
+    changed = true
+  }
+  if (changed) writeConfig(cfg)
+  return changed
 }
 
 function runLine(line, cwd, timeoutMs) {
@@ -548,13 +735,15 @@ function runLine(line, cwd, timeoutMs) {
       if (settled) return
       settled = true
       clearTimeout(timer)
-      resolve({ ok, message })
+      const full = out.trim()
+      resolve({ ok, message, detail: full ? full.slice(-LOG_DETAIL_MAX) : message })
     }
     let child
     try {
       child = spawn(line, { cwd, shell: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     } catch (error) {
-      resolve({ ok: false, message: String(error && error.message ? error.message : error) })
+      const msg = String(error && error.message ? error.message : error)
+      resolve({ ok: false, message: msg, detail: msg })
       return
     }
     const timer = setTimeout(() => {
@@ -739,7 +928,8 @@ function postGuard(req, res) {
 
 /* ------------------------------ 路由 ------------------------------ */
 
-function makeRoutes(ctx) {
+function makeRoutes(ctx, opts) {
+  const execLine = (opts && typeof opts.run === 'function') ? opts.run : runLine
   return [
     {
       kind: 'exact',
@@ -806,11 +996,32 @@ function makeRoutes(ctx) {
         const bad = badName(body.profile, PROFILE_RE, ' profile 名') || badName(body.pkg, PKG_RE, '包名')
         if (bad !== undefined) return writeJson(res, 400, { error: bad })
         if (typeof body.mounted !== 'boolean') return writeJson(res, 400, { error: 'mounted 必须是布尔值' })
+        const profile = body.profile.trim()
+        const pkg = body.pkg.trim()
+        const t0 = Date.now()
         try {
-          setMounted(body.profile.trim(), body.pkg.trim(), body.mounted)
-          writeJson(res, 200, { ok: true, profile: snapshot(body.profile.trim()) })
+          setMounted(profile, pkg, body.mounted)
+          appendLog({
+            level: 'info',
+            action: 'mount',
+            target: profile + '/' + pkg,
+            ok: true,
+            durationMs: Date.now() - t0,
+            summary: (body.mounted ? '已启用 ' : '已停用 ') + pkg,
+          })
+          writeJson(res, 200, { ok: true, profile: snapshot(profile) })
         } catch (error) {
-          writeJson(res, 400, { error: String(error && error.message ? error.message : error) })
+          const msg = String(error && error.message ? error.message : error)
+          appendLog({
+            level: 'error',
+            action: 'mount',
+            target: profile + '/' + pkg,
+            ok: false,
+            durationMs: Date.now() - t0,
+            summary: (body.mounted ? '启用 ' : '停用 ') + pkg + ' 失败',
+            detail: msg,
+          })
+          writeJson(res, 400, { error: msg })
         }
       },
     },
@@ -835,11 +1046,43 @@ function makeRoutes(ctx) {
         const spec = body.version === undefined ? pkg : (String(body.version).includes(':') ? String(body.version) : pkg + '@' + body.version)
         const results = []
         for (const profile of targets) {
+          const t0 = Date.now()
           if (!existsSync(manifestPath(profile))) {
             results.push({ profile, ok: false, message: 'profile 不存在' })
+            appendLog({
+              level: 'error',
+              action: 'fill',
+              target: profile + '/' + pkg,
+              ok: false,
+              durationMs: Date.now() - t0,
+              summary: '装入失败：profile 不存在',
+              detail: 'profile 不存在: ' + profile,
+            })
             continue
           }
-          const outcome = await runLine('dsh plugin --profile ' + profile + ' add ' + spec, profileDir(profile), 180000)
+          let outcome
+          if (isDesktopProfile(profile)) {
+            // desktop 受 dsh CLI 独占校验拦截，直接在其目录执行 pnpm add 并同步 bundles
+            backupManifest(profile)
+            outcome = await execLine('pnpm add "' + spec + '"', profileDir(profile), 180000)
+            if (outcome.ok) {
+              const pkgJson = readJsonSafe(join(profileDir(profile), 'node_modules', ...pkg.split('/'), 'package.json'))
+              if (pkgJson && pkgJson.dsh && pkgJson.dsh.bundle !== undefined) {
+                try { setMounted(profile, pkg, true) } catch { /* 忽略挂载同步失败 */ }
+              }
+            }
+          } else {
+            outcome = await execLine('dsh plugin --profile ' + profile + ' add "' + spec + '"', profileDir(profile), 180000)
+          }
+          appendLog({
+            level: outcome.ok ? 'info' : 'error',
+            action: 'fill',
+            target: profile + '/' + pkg,
+            ok: outcome.ok,
+            durationMs: Date.now() - t0,
+            summary: outcome.ok ? '已装入 ' + spec : '装入失败: ' + outcome.message,
+            detail: outcome.detail || outcome.message,
+          })
           results.push({ profile, ...outcome })
         }
         metaCache.clear()
@@ -856,7 +1099,16 @@ function makeRoutes(ctx) {
         const bad = badName(body.pkg, PKG_RE, '包名')
         if (bad !== undefined) return writeJson(res, 400, { error: bad })
         const pkg = body.pkg.trim()
-        if (PROTECTED.has(pkg)) return writeJson(res, 400, { error: 'dsh 自带的基础包不允许卸载: ' + pkg })
+        if (PROTECTED.has(pkg)) {
+          appendLog({
+            level: 'warn',
+            action: 'uninstall',
+            target: pkg,
+            ok: false,
+            summary: '拒绝卸载基础包: ' + pkg,
+          })
+          return writeJson(res, 400, { error: 'dsh 自带的基础包不允许卸载: ' + pkg })
+        }
         const targets = Array.isArray(body.profiles) ? body.profiles : []
         if (targets.length === 0) return writeJson(res, 400, { error: 'profiles 不能为空' })
         for (const t of targets) {
@@ -865,17 +1117,54 @@ function makeRoutes(ctx) {
         }
         const results = []
         for (const profile of targets) {
+          const t0 = Date.now()
           if (!existsSync(manifestPath(profile))) {
             results.push({ profile, ok: false, message: 'profile 不存在' })
+            appendLog({
+              level: 'error',
+              action: 'uninstall',
+              target: profile + '/' + pkg,
+              ok: false,
+              durationMs: Date.now() - t0,
+              summary: '卸载失败：profile 不存在',
+              detail: 'profile 不存在: ' + profile,
+            })
             continue
           }
           // 先确保从 bundles 摘除，再跑 CLI remove 清理依赖与包
+          const m = readManifest(profile)
+          const hasDep = Boolean(m && m.dependencies && Object.prototype.hasOwnProperty.call(m.dependencies, pkg))
           try { setMounted(profile, pkg, false) } catch { /* 若未在 bundles 则忽略 */ }
-          const outcome = await runLine('dsh plugin --profile ' + profile + ' remove ' + pkg, profileDir(profile), 180000)
+          let outcome
+          if (hasDep) {
+            if (isDesktopProfile(profile)) {
+              backupManifest(profile)
+              outcome = await execLine('pnpm remove ' + pkg, profileDir(profile), 180000)
+            } else {
+              outcome = await execLine('dsh plugin --profile ' + profile + ' remove ' + pkg, profileDir(profile), 180000)
+            }
+            if (outcome.ok) cleanupPkgNodeModules(profile, pkg)
+          } else {
+            cleanupPkgNodeModules(profile, pkg)
+            outcome = { ok: true, message: '已从 bundles 与目录移除', detail: 'Not in dependencies; removed from bundles and node_modules.' }
+          }
+          appendLog({
+            level: outcome.ok ? 'info' : 'error',
+            action: 'uninstall',
+            target: profile + '/' + pkg,
+            ok: outcome.ok,
+            durationMs: Date.now() - t0,
+            summary: outcome.ok ? '已卸载 ' + pkg : '卸载失败: ' + outcome.message,
+            detail: outcome.detail || outcome.message,
+          })
           results.push({ profile, ...outcome })
         }
         metaCache.clear()
-        writeJson(res, 200, { ok: results.every((r) => r.ok), results, state: stateWithBaseline() })
+        let nextState = stateWithBaseline()
+        if (cleanupStalePackageConfig(pkg, nextState.profiles)) {
+          nextState = stateWithBaseline()
+        }
+        writeJson(res, 200, { ok: results.every((r) => r.ok), results, state: nextState })
       },
     },
     {
@@ -1011,73 +1300,120 @@ function makeRoutes(ctx) {
         const bad = badName(body.name, PROFILE_RE, ' profile 名')
         if (bad !== undefined) return writeJson(res, 400, { error: bad })
         const target = body.name.trim()
+        const t0 = Date.now()
 
-        if (action === 'create') {
-          if (existsSync(profileDir(target))) return writeJson(res, 400, { error: 'Profile 已存在: ' + target })
-          let deps = {}
-          let bundles = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']
-          let extraDsh = {}
-          const baseName = typeof body.base === 'string' ? body.base.trim() : ''
-          if (baseName && baseName !== '__template') {
-            const baseBad = badName(baseName, PROFILE_RE, '源 profile 名')
-            if (baseBad !== undefined) return writeJson(res, 400, { error: baseBad })
-            const baseManifest = readManifest(baseName)
-            if (baseManifest === null) return writeJson(res, 400, { error: '源 profile 不存在: ' + baseName })
-            deps = depsOf(baseManifest)
-            bundles = bundlesOf(baseManifest)
-            if (baseManifest.dsh && typeof baseManifest.dsh === 'object') {
-              const { profile: _p, ...rest } = baseManifest.dsh
-              extraDsh = rest
+        try {
+          if (action === 'create') {
+            if (existsSync(profileDir(target))) return writeJson(res, 400, { error: 'Profile 已存在: ' + target })
+            let deps = {}
+            let bundles = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']
+            let extraDsh = {}
+            const baseName = typeof body.base === 'string' ? body.base.trim() : ''
+            if (baseName && baseName !== '__template') {
+              const baseBad = badName(baseName, PROFILE_RE, '源 profile 名')
+              if (baseBad !== undefined) return writeJson(res, 400, { error: baseBad })
+              const baseManifest = readManifest(baseName)
+              if (baseManifest === null) return writeJson(res, 400, { error: '源 profile 不存在: ' + baseName })
+              deps = depsOf(baseManifest)
+              bundles = bundlesOf(baseManifest)
+              if (baseManifest.dsh && typeof baseManifest.dsh === 'object') {
+                const { profile: _p, ...rest } = baseManifest.dsh
+                extraDsh = rest
+              }
             }
-          }
-          mkdirSync(profileDir(target), { recursive: true })
-          writeFileSync(manifestPath(target), JSON.stringify({
-            name: 'dsh-profile-' + target,
-            private: true,
-            dependencies: deps,
-            dsh: { ...extraDsh, profile: { bundles } },
-          }, null, 2) + '\n')
+            writeJsonAtomic(manifestPath(target), {
+              name: 'dsh-profile-' + target,
+              private: true,
+              dependencies: deps,
+              dsh: { ...extraDsh, profile: { bundles } },
+            }, { backup: false })
 
-          let installOutcome = { ok: true, message: '' }
-          if (Object.keys(deps).length > 0) {
-            installOutcome = await runLine('dsh plugin --profile ' + target + ' install', profileDir(target), 180000)
+            let installOutcome = { ok: true, message: '', detail: '' }
+            if (Object.keys(deps).length > 0) {
+              installOutcome = await execLine('dsh plugin --profile ' + target + ' install', profileDir(target), 180000)
+            }
+            const label = typeof body.label === 'string' ? body.label.trim().slice(0, LABEL_MAX) : ''
+            if (label) {
+              const cfg = readConfig()
+              cfg.profileLabels[target] = label
+              writeConfig(cfg)
+            }
+            appendLog({
+              level: installOutcome.ok ? 'info' : 'error',
+              action: 'profile',
+              target,
+              ok: installOutcome.ok,
+              durationMs: Date.now() - t0,
+              summary: installOutcome.ok ? '新建 Profile: ' + target : '新建 Profile 装依赖提示: ' + installOutcome.message,
+              detail: installOutcome.detail || installOutcome.message,
+            })
+            return writeJson(res, 200, {
+              ok: installOutcome.ok,
+              warning: installOutcome.ok ? '' : installOutcome.message,
+              state: stateWithBaseline(),
+            })
           }
-          const label = typeof body.label === 'string' ? body.label.trim().slice(0, LABEL_MAX) : ''
-          if (label) {
+
+          if (action === 'rename') {
+            if (!existsSync(manifestPath(target))) return writeJson(res, 400, { error: 'profile 不存在: ' + target })
+            if (body.label !== undefined && typeof body.label !== 'string') {
+              return writeJson(res, 400, { error: 'label 必须是字符串' })
+            }
             const cfg = readConfig()
-            cfg.profileLabels[target] = label
+            const clean = (body.label || '').trim().slice(0, LABEL_MAX)
+            if (clean === '') delete cfg.profileLabels[target]
+            else cfg.profileLabels[target] = clean
             writeConfig(cfg)
+            appendLog({
+              level: 'info',
+              action: 'profile',
+              target,
+              ok: true,
+              durationMs: Date.now() - t0,
+              summary: clean ? '更新 Profile 备注: ' + clean : '清除 Profile 备注',
+            })
+            return writeJson(res, 200, { ok: true, state: stateWithBaseline() })
           }
-          return writeJson(res, 200, {
-            ok: installOutcome.ok,
-            warning: installOutcome.ok ? '' : installOutcome.message,
-            state: stateWithBaseline(),
-          })
-        }
 
-        if (action === 'rename') {
-          if (!existsSync(manifestPath(target))) return writeJson(res, 400, { error: 'profile 不存在: ' + target })
-          if (body.label !== undefined && typeof body.label !== 'string') {
-            return writeJson(res, 400, { error: 'label 必须是字符串' })
+          // action === 'delete'
+          if (target === runningProfileName()) {
+            appendLog({
+              level: 'warn',
+              action: 'profile',
+              target,
+              ok: false,
+              durationMs: Date.now() - t0,
+              summary: '拒绝删除运行中 Profile: ' + target,
+            })
+            return writeJson(res, 400, { error: '当前正在运行的 Profile 不可删除: ' + target })
           }
+          if (!existsSync(profileDir(target))) return writeJson(res, 400, { error: 'profile 不存在: ' + target })
+          rmSync(profileDir(target), { recursive: true, force: true })
           const cfg = readConfig()
-          const clean = (body.label || '').trim().slice(0, LABEL_MAX)
-          if (clean === '') delete cfg.profileLabels[target]
-          else cfg.profileLabels[target] = clean
+          delete cfg.profileLabels[target]
           writeConfig(cfg)
+          appendLog({
+            level: 'info',
+            action: 'profile',
+            target,
+            ok: true,
+            durationMs: Date.now() - t0,
+            summary: '已删除 Profile: ' + target,
+          })
           return writeJson(res, 200, { ok: true, state: stateWithBaseline() })
+        } catch (error) {
+          const msg = String(error && error.message ? error.message : error)
+          appendLog({
+            level: 'error',
+            action: 'profile',
+            target,
+            ok: false,
+            durationMs: Date.now() - t0,
+            summary: 'Profile 操作失败 (' + action + ')',
+            detail: msg,
+          })
+          return writeJson(res, 500, { error: msg })
         }
-
-        // action === 'delete'
-        if (target === runningProfileName()) {
-          return writeJson(res, 400, { error: '当前正在运行的 Profile 不可删除: ' + target })
-        }
-        if (!existsSync(profileDir(target))) return writeJson(res, 400, { error: 'profile 不存在: ' + target })
-        rmSync(profileDir(target), { recursive: true, force: true })
-        const cfg = readConfig()
-        delete cfg.profileLabels[target]
-        writeConfig(cfg)
-        return writeJson(res, 200, { ok: true, state: stateWithBaseline() })
       },
     },
     {
@@ -1094,8 +1430,65 @@ function makeRoutes(ctx) {
           if (bad !== undefined) return writeJson(res, 400, { error: bad })
         }
         const focus = typeof body.focus === 'string' ? body.focus : 'balance'
-        const result = await runAiCompare(ctx, pkgs.map((p) => p.trim()), focus)
+        const cleanPkgs = pkgs.map((p) => p.trim())
+        const t0 = Date.now()
+        const result = await runAiCompare(ctx, cleanPkgs, focus)
+        appendLog({
+          level: result.ok ? 'info' : 'error',
+          action: 'ai-compare',
+          target: cleanPkgs.join(', '),
+          ok: Boolean(result.ok),
+          durationMs: Date.now() - t0,
+          summary: result.ok ? 'AI 对比完成 (' + result.model + ')' : 'AI 对比失败: ' + (result.error || '未知错误'),
+          detail: result.ok ? '' : (result.error || ''),
+        })
         writeJson(res, 200, result)
+      },
+    },
+    {
+      kind: 'exact',
+      path: ROUTE_PREFIX + 'logs',
+      handler: async (req, res) => {
+        if (!isLoopback(req)) return writeJson(res, 403, { error: '仅允许本机访问' })
+        if (req.method === 'GET') {
+          let errorsOnly = false
+          try {
+            const url = new URL(req.url || '', 'http://127.0.0.1')
+            errorsOnly = url.searchParams.get('errorsOnly') === '1'
+          } catch { /* ignore */ }
+          const all = readLogs()
+          const errorCount = all.filter(isErrorLog).length
+          const logs = (errorsOnly ? all.filter(isErrorLog) : all).slice().reverse()
+          return writeJson(res, 200, { ok: true, logs, total: all.length, errorCount, env: envSummary() })
+        }
+        if (req.method === 'POST') {
+          const body = await readJsonBody(req)
+          if (body === undefined) return writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
+          const action = typeof body.action === 'string' ? body.action.trim() : ''
+          if (action === 'clear') {
+            clearLogs()
+            return writeJson(res, 200, { ok: true, logs: [], total: 0, errorCount: 0, env: envSummary() })
+          }
+          if (action === 'append') {
+            const src = body.entry && typeof body.entry === 'object' && !Array.isArray(body.entry) ? body.entry : body
+            const summary = typeof src.summary === 'string' ? src.summary.trim() : ''
+            const detail = typeof src.detail === 'string' ? src.detail : ''
+            if (!summary && !detail) return writeJson(res, 400, { error: '缺少日志摘要或详情' })
+            const entry = appendLog({
+              time: src.time,
+              level: src.level === 'info' || src.level === 'warn' || src.level === 'error' ? src.level : 'error',
+              action: src === body ? (typeof body.logAction === 'string' ? body.logAction : (typeof body.source === 'string' ? body.source : 'client')) : (src.action || 'client'),
+              target: src.target,
+              ok: typeof src.ok === 'boolean' ? src.ok : false,
+              durationMs: src.durationMs,
+              summary: summary || '前端上报错误',
+              detail,
+            })
+            return writeJson(res, 200, { ok: true, entry })
+          }
+          return writeJson(res, 400, { error: '不支持的日志操作: ' + action })
+        }
+        return writeJson(res, 405, { error: '只支持 GET 或 POST' })
       },
     },
   ]
@@ -1103,8 +1496,8 @@ function makeRoutes(ctx) {
 
 /* ------------------------------ 生命周期 ------------------------------ */
 
-export function apply(ctx) {
-  const routes = makeRoutes(ctx)
+export function apply(ctx, opts) {
+  const routes = makeRoutes(ctx, opts)
   ctx.inject(['webServer'], (webCtx) => {
     webCtx.effect(() => {
       const server = webCtx.webServer

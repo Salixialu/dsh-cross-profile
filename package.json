@@ -1,11 +1,11 @@
 {
   "name": "@local/dsh-cross-profile",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "license": "MIT",
   "author": "Salixialu",
-  "description": "Cross-profile plugin matrix for DeepSeek Harness: compare, mount, sync, and manage plugins across all profiles in one Linear-style grid, with AI comparison and profile management.",
+  "description": "Cross-profile plugin matrix for DeepSeek Harness: compare, mount, sync, and manage plugins across all profiles in one Linear-style grid, with AI comparison, profile management, long-task progress and control, local logs, and one-click diagnostics.",
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -43,6 +43,8 @@
     "LICENSE",
     "SECURITY.md",
     "docs",
+    "assets",
+    "screenshots.json",
     "icon.svg"
   ],
   "dsh": {

@@ -49,6 +49,30 @@ writeFileSync(join(official, 'stray-file.txt'), 'not a package')
 process.env.DSH_OFFICIAL_NODE_MODULES = official
 
 let mockLlmMode = 'off' // 'off' | 'ok'
+const ranLines = []
+async function mockRun(line, cwd) {
+  ranLines.push({ line, cwd })
+  const pkgPath = join(cwd, 'package.json')
+  const m = JSON.parse(readFileSync(pkgPath, 'utf8'))
+  m.dependencies ||= {}
+  if (line.startsWith('pnpm remove ')) {
+    const pkg = line.slice('pnpm remove '.length).trim()
+    delete m.dependencies[pkg]
+    writeFileSync(pkgPath, JSON.stringify(m, null, 2))
+    return { ok: true, message: 'removed ' + pkg, detail: 'removed ' + pkg }
+  }
+  if (line.startsWith('pnpm add ')) {
+    const rawSpec = line.slice('pnpm add '.length).trim().replace(/^"|"$/g, '')
+    const pkg = rawSpec.replace(/@([^/]+)$/, '')
+    m.dependencies[pkg] = '1.0.0'
+    writeFileSync(pkgPath, JSON.stringify(m, null, 2))
+    const nm = join(cwd, 'node_modules', ...pkg.split('/'))
+    mkdirSync(nm, { recursive: true })
+    writeFileSync(join(nm, 'package.json'), JSON.stringify({ name: pkg, version: '1.0.0', dsh: { bundle: true } }))
+    return { ok: true, message: 'added ' + pkg, detail: 'added ' + pkg }
+  }
+  return { ok: false, message: 'unexpected cmd: ' + line, detail: line }
+}
 const mod = await import('./index.js')
 const routes = new Map()
 mod.apply({
@@ -74,9 +98,9 @@ mod.apply({
     effect: (fn) => { fn() },
     webServer: { register: (r) => { routes.set(r.path.split('/').pop(), r); return () => {} } },
   }),
-})
+}, { run: mockRun })
 
-assert.equal(routes.size, 12, 'twelve routes registered')
+assert.equal(routes.size, 13, 'thirteen routes registered')
 console.log('✓ 路由注册:', [...routes.keys()].join(', '))
 
 function call(name, { method = 'GET', url = '', body, headers = {}, remote = '127.0.0.1', raw = false } = {}) {
@@ -130,6 +154,13 @@ assert.ok(existsSync(join(alpha, 'package.json.bak')))
 const on = await call('mount', { method: 'POST', body: { profile: 'beta', pkg: 'dsh-ops', mounted: true } })
 assert.equal(on.status, 200)
 assert.ok(JSON.parse(readFileSync(join(beta, 'package.json'), 'utf8')).dsh.profile.bundles.includes('dsh-ops'))
+
+// 原子写入验证：二次修改 alpha 后 .bak 应更新为上一次状态，且不留 .tmp
+const beforeRemount = readFileSync(join(alpha, 'package.json'), 'utf8')
+const reOn = await call('mount', { method: 'POST', body: { profile: 'alpha', pkg: 'dsh-ops', mounted: true } })
+assert.equal(reOn.status, 200)
+assert.equal(readFileSync(join(alpha, 'package.json.bak'), 'utf8'), beforeRemount)
+assert.equal(existsSync(join(alpha, 'package.json.tmp')), false)
 console.log('✓ mount: 挂载/卸载 + 备份 + 幂等')
 
 // ---- 护栏 ----
@@ -137,6 +168,8 @@ assert.equal((await call('mount', { method: 'POST', body: { profile: 'gamma', pk
 assert.equal((await call('mount', { method: 'POST', body: { profile: '../alpha', pkg: 'dsh-ops', mounted: true } })).status, 400)
 assert.equal((await call('state', { remote: '10.0.0.5' })).status, 403)
 assert.equal((await call('state', { headers: { origin: 'https://evil.example' } })).status, 403)
+assert.equal((await call('logs', { remote: '10.0.0.5' })).status, 403)
+assert.equal((await call('logs', { method: 'POST', headers: { origin: 'https://evil.example' }, body: { action: 'clear' } })).status, 403)
 console.log('✓ 护栏: 保护包/路径穿越/非本机/跨站 全拒')
 
 // ---- fill & uninstall 护栏 ----
@@ -149,6 +182,41 @@ assert.equal(uninstProtected.status, 400)
 const uninstMiss = await call('uninstall', { method: 'POST', body: { pkg: 'dsh-ops', profiles: ['nope'] } })
 assert.equal(uninstMiss.status, 200)
 assert.equal(uninstMiss.body.ok, false)
+
+// 仅挂载在 bundles + node_modules 但不在 dependencies 的插件应能彻底卸载且无残留（含空 @scope 目录与 cross-profile.json 清理）
+await call('mount', { method: 'POST', body: { profile: 'gamma', pkg: '@acme/bundle-only', mounted: true } })
+const scopedDir = join(home, 'profiles', 'gamma', 'node_modules', '@acme', 'bundle-only')
+mkdirSync(scopedDir, { recursive: true })
+writeFileSync(join(scopedDir, 'package.json'), JSON.stringify({ name: '@acme/bundle-only', version: '0.1.0' }))
+await call('favorite', { method: 'POST', body: { pkg: '@acme/bundle-only', favorite: true } })
+await call('hide', { method: 'POST', body: { pkg: '@acme/bundle-only', hidden: true } })
+await call('groups', { method: 'POST', body: { groups: [{ name: '测试组', packages: ['@acme/bundle-only'] }] } })
+const uninstBundleOnly = await call('uninstall', { method: 'POST', body: { pkg: '@acme/bundle-only', profiles: ['gamma'] } })
+assert.equal(uninstBundleOnly.status, 200)
+assert.equal(uninstBundleOnly.body.ok, true)
+assert.equal(existsSync(scopedDir), false, 'bundle-only 目录已删除')
+assert.equal(existsSync(join(home, 'profiles', 'gamma', 'node_modules', '@acme')), false, '空 @scope 目录已清理')
+assert.equal(uninstBundleOnly.body.state.profiles.find((p) => p.name === 'gamma').bundles.includes('@acme/bundle-only'), false)
+assert.equal(uninstBundleOnly.body.state.favorites.includes('@acme/bundle-only'), false, 'cross-profile.json 收藏残留已清理')
+assert.equal(uninstBundleOnly.body.state.hidden.includes('@acme/bundle-only'), false, 'cross-profile.json 隐藏残留已清理')
+assert.deepEqual(uninstBundleOnly.body.state.groups[0].packages, [], 'cross-profile.json 分组残留已清理')
+
+// desktop profile 绕过 dsh CLI 独占限制，直调 pnpm add / remove 并清理目录与同步 bundles
+const desktopDir = makeProfile('desktop', ['@deepseek-ai/dsh-base'], { 'dsh-free-search': '0.9.95' }, ['dsh-free-search'])
+ranLines.length = 0
+const deskUninst = await call('uninstall', { method: 'POST', body: { pkg: 'dsh-free-search', profiles: ['desktop'] } })
+assert.equal(deskUninst.status, 200)
+assert.equal(deskUninst.body.ok, true, 'desktop 卸载不应被 Electron 独占限制拦住')
+assert.equal(ranLines[0].line, 'pnpm remove dsh-free-search')
+assert.equal(existsSync(join(desktopDir, 'node_modules', 'dsh-free-search')), false)
+assert.equal(existsSync(join(desktopDir, 'package.json.bak')), true)
+assert.equal(JSON.parse(readFileSync(join(desktopDir, 'package.json'), 'utf8')).dependencies['dsh-free-search'], undefined)
+
+const deskFill = await call('fill', { method: 'POST', body: { pkg: 'dsh-free-search', profiles: ['desktop'] } })
+assert.equal(deskFill.status, 200)
+assert.equal(deskFill.body.ok, true, 'desktop 装入应通过 pnpm add 成功')
+assert.equal(ranLines[1].line, 'pnpm add "dsh-free-search"')
+assert.ok(JSON.parse(readFileSync(join(desktopDir, 'package.json'), 'utf8')).dsh.profile.bundles.includes('dsh-free-search'))
 console.log('✓ fill & uninstall: 保护基础包与不存在 profile 处理')
 
 // ---- detail 本地直读 ----
@@ -180,6 +248,13 @@ assert.deepEqual((await call('note', { method: 'POST', body: { pkg: 'dsh-ops', t
 assert.deepEqual((await call('hide', { method: 'POST', body: { pkg: 'dsh-ops', hidden: true } })).body.hidden, ['dsh-ops'])
 const grpRes = await call('groups', { method: 'POST', body: { groups: [{ name: ' 常用 ', packages: ['dsh-ops'] }] } })
 assert.equal(grpRes.body.groups[0].name, '常用')
+
+// 原子写入验证：cross-profile.json 更新后 .bak 同步更新，且不留 .tmp
+const cfgBefore = readFileSync(join(home, 'cross-profile.json'), 'utf8')
+await call('favorite', { method: 'POST', body: { pkg: 'dsh-ops', favorite: true } })
+assert.equal(readFileSync(join(home, 'cross-profile.json.bak'), 'utf8'), cfgBefore)
+assert.equal(existsSync(join(home, 'cross-profile.json.tmp')), false)
+await call('favorite', { method: 'POST', body: { pkg: 'dsh-ops', favorite: false } })
 console.log('✓ note/hide/groups: 读写正常')
 
 // ---- profile CRUD ----
@@ -216,6 +291,68 @@ assert.equal(aiOk.status, 200)
 assert.equal(aiOk.body.ok, true)
 assert.match(aiOk.body.analysis, /dsh-ops/)
 console.log('✓ ai-compare: 模型不可用降级与流式输出全验')
+
+// ---- logs 路由、滚动上限、配置异常记录 ----
+const logsAll = await call('logs')
+assert.equal(logsAll.status, 200)
+assert.equal(logsAll.body.ok, true)
+assert.ok(logsAll.body.env && logsAll.body.env.runningProfile === 'alpha')
+const actions = new Set(logsAll.body.logs.map((l) => l.action))
+for (const expected of ['mount', 'fill', 'uninstall', 'profile', 'ai-compare']) {
+  assert.ok(actions.has(expected), '日志应记录 ' + expected)
+}
+for (const item of logsAll.body.logs) {
+  assert.ok(typeof item.time === 'string' && item.time.length > 0)
+  assert.ok(['info', 'warn', 'error'].includes(item.level))
+  assert.equal(typeof item.ok, 'boolean')
+  assert.equal(typeof item.durationMs, 'number')
+  assert.equal(typeof item.summary, 'string')
+  assert.equal(typeof item.detail, 'string')
+}
+
+const logsErrOnly = await call('logs', { url: '/api/dsh-cross-profile/logs?errorsOnly=1' })
+assert.equal(logsErrOnly.status, 200)
+assert.ok(logsErrOnly.body.logs.length > 0)
+assert.ok(logsErrOnly.body.logs.every((l) => !l.ok || l.level === 'error'))
+
+const appendOk = await call('logs', {
+  method: 'POST',
+  body: { action: 'append', level: 'error', logAction: 'client', target: 'App', ok: false, summary: '前端渲染异常', detail: 'TypeError: boom' },
+})
+assert.equal(appendOk.status, 200)
+assert.equal(appendOk.body.entry.action, 'client')
+
+// 配置损坏读取异常记录
+const savedCfg = readFileSync(join(home, 'cross-profile.json'), 'utf8')
+writeFileSync(join(home, 'cross-profile.json'), '{broken-json', 'utf8')
+await call('state')
+writeFileSync(join(home, 'cross-profile.json'), savedCfg, 'utf8')
+const afterCfgErr = await call('logs', { url: '/api/dsh-cross-profile/logs?errorsOnly=1' })
+assert.ok(afterCfgErr.body.logs.some((l) => l.action === 'config' && l.ok === false), '配置读异常应入日志')
+
+// 滚动上限 200 条
+const seedLines = Array.from({ length: 205 }, (_, i) => JSON.stringify({
+  time: new Date(1700000000000 + i * 1000).toISOString(),
+  level: 'info',
+  action: 'mount',
+  target: 'alpha/pkg-' + i,
+  ok: true,
+  durationMs: 1,
+  summary: 'entry-' + i,
+  detail: '',
+})).join('\n') + '\n'
+writeFileSync(join(home, 'cross-profile.log.jsonl'), seedLines, 'utf8')
+await call('logs', { method: 'POST', body: { action: 'append', level: 'error', target: 'tail', ok: false, summary: 'entry-latest', detail: 'x' } })
+const capped = await call('logs')
+assert.equal(capped.body.total, 200, '滚动日志上限 200 条')
+assert.equal(capped.body.logs[0].summary, 'entry-latest', '最新日志在最前')
+assert.equal(capped.body.logs[199].summary, 'entry-6', '最旧超出条目已被裁掉')
+
+const cleared = await call('logs', { method: 'POST', body: { action: 'clear' } })
+assert.equal(cleared.status, 200)
+assert.equal(cleared.body.total, 0)
+assert.equal(existsSync(join(home, 'cross-profile.log.jsonl')), false)
+console.log('✓ logs: GET/POST、errorsOnly、滚动200上限、配置异常与清空全验')
 
 // ---- 迁移旧 notes 文件 ----
 const legacyHome = mkdtempSync(join(tmpdir(), 'cxp-migrate-'))
