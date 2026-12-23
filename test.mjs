@@ -71,6 +71,9 @@ async function mockRun(line, cwd) {
     writeFileSync(join(nm, 'package.json'), JSON.stringify({ name: pkg, version: '1.0.0', dsh: { bundle: true } }))
     return { ok: true, message: 'added ' + pkg, detail: 'added ' + pkg }
   }
+  if (/^dsh plugin --profile \S+ install$/.test(line)) {
+    return { ok: true, message: 'installed', detail: 'installed' }
+  }
   return { ok: false, message: 'unexpected cmd: ' + line, detail: line }
 }
 const mod = await import('./index.js')
@@ -277,6 +280,27 @@ const prDelOk = await call('profile', { method: 'POST', body: { action: 'delete'
 assert.equal(prDelOk.status, 200)
 assert.equal(existsSync(join(home, 'profiles', 'temp-prof')), false)
 assert.equal(prDelOk.body.state.profileLabels['temp-prof'], undefined)
+
+// 导入快照创建 Profile + 非法快照拦截
+const prBadImport = await call('profile', { method: 'POST', body: { action: 'create', name: 'imp-bad', base: '__import', snapshot: 'nope' } })
+assert.equal(prBadImport.status, 400)
+const prImport = await call('profile', {
+  method: 'POST',
+  body: {
+    action: 'create',
+    name: 'imp-prof',
+    label: '导入环境',
+    base: '__import',
+    snapshot: { bundles: ['dsh-ops'], dependencies: { 'dsh-ops': '^0.5.7' } },
+  },
+})
+assert.equal(prImport.status, 200)
+assert.equal(prImport.body.ok, true)
+const impPkg = JSON.parse(readFileSync(join(home, 'profiles', 'imp-prof', 'package.json'), 'utf8'))
+assert.equal(impPkg.dependencies['dsh-ops'], '^0.5.7')
+assert.ok(impPkg.dsh.profile.bundles.includes('dsh-ops'))
+assert.ok(impPkg.dsh.profile.bundles.includes('@deepseek-ai/dsh-base'))
+await call('profile', { method: 'POST', body: { action: 'delete', name: 'imp-prof' } })
 console.log('✓ profile CRUD: 新建/备注/禁删运行中/安全删除 全验')
 
 // ---- ai-compare ----

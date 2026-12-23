@@ -98,10 +98,20 @@ const readyData = {
 assert.equal(mod.stateOf(readyData.profiles[0], 'dshmarket'), 'on')
 assert.equal(mod.stateOf(readyData.profiles[1], 'dshmarket'), 'off')
 assert.equal(mod.hasDiffAcross(readyData.profiles, 'dshmarket'), true)
+
+const menuDown = mod.calcMenuPos({ top: 100, bottom: 126, right: 980 }, { width: 1000, height: 800 }, 5)
+assert.equal(menuDown.position, 'fixed')
+assert.equal(menuDown.top, 132)
+assert.equal(menuDown.right, 20)
+const menuUp = mod.calcMenuPos({ top: 720, bottom: 746, right: 980 }, { width: 1000, height: 800 }, 5)
+assert.equal(menuUp.position, 'fixed')
+assert.equal(menuUp.top, 'auto')
+assert.equal(menuUp.bottom, 86)
 console.log('✓ 纯逻辑: parseNote/isBuiltin/stateOf/hasDiffAcross 全验')
 
 // ---- 渲染冒烟：矩阵渲染无 undefined，无原生 checkbox，无版本检查文案 ----
 function makeReact(initial) {
+  const overrides = initial && initial.__overrides ? initial.__overrides : null
   let calls = 0
   return {
     createElement: (type, props, ...children) => {
@@ -119,7 +129,8 @@ function makeReact(initial) {
     useState: (v) => {
       calls += 1
       const init = typeof v === 'function' ? v() : v
-      return [calls === 1 && initial !== undefined ? initial : init, () => {}]
+      if (overrides && overrides[calls] !== undefined) return [overrides[calls], () => {}]
+      return [calls === 1 && initial !== undefined && !overrides ? initial : init, () => {}]
     },
   }
 }
@@ -149,6 +160,73 @@ assert.ok(rendered.includes('cxpPHeadBtn'), 'Profile 列头可点击筛选')
 assert.ok(!rendered.includes('同时启用多个'), '已移除橙色点及后方小字提示')
 assert.ok(!rendered.includes('cxpDotWarn'), '已移除橙色告警圆点')
 assert.ok(rendered.includes('cxpGrpArrow'), '已更新分组头样式')
+assert.ok(!rendered.includes('有差异'), '平时矩阵不显示无用的全局有差异胶囊')
+assert.ok(!rendered.includes('cxpColDim') && !rendered.includes('cxpRowDim'), '矩阵不再整列/整行变灰')
+
+// ---- 方案一：列头筛选行 + 多选浮出「只看所选差异」 ----
+const colData = {
+  ...readyData,
+  profiles: [
+    { ...readyData.profiles[0], bundles: ['@deepseek-ai/dsh-base', 'dshmarket', 'work-only-pkg'], deps: { ...readyData.profiles[0].deps, 'work-only-pkg': '1.0.0' }, installed: { ...readyData.profiles[0].installed, 'work-only-pkg': true } },
+    { ...readyData.profiles[1], bundles: ['@deepseek-ai/dsh-base', 'same-pkg'], deps: { ...readyData.profiles[1].deps, 'same-pkg': '1.0.0' }, installed: { ...readyData.profiles[1].installed, 'same-pkg': true } },
+  ],
+}
+colData.profiles[0].bundles.push('same-pkg')
+colData.profiles[0].deps['same-pkg'] = '1.0.0'
+colData.profiles[0].installed['same-pkg'] = true
+
+const mCol1 = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: colData, error: '' },
+    6: ['Study'],
+  },
+}) : {}))
+const col1Tree = JSON.stringify(mCol1.App())
+assert.ok(col1Tree.includes('仅看 Study ×'), '单选列头显示仅看胶囊')
+assert.ok(!col1Tree.includes('work-only-pkg'), '单选列头会过滤掉该列为 none 的行')
+assert.ok(!col1Tree.includes('只看所选差异'), '单选 1 列时不显示只看所选差异')
+assert.ok(!col1Tree.includes('cxpColDim'), '单选列头不把其它列变灰')
+
+const mCol2 = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: colData, error: '' },
+    6: ['work', 'Study'],
+    24: true,
+  },
+}) : {}))
+const col2Tree = JSON.stringify(mCol2.App())
+assert.ok(col2Tree.includes('只看所选差异'), '多选 2+ 列时浮出只看所选差异开关')
+assert.ok(col2Tree.includes('dshmarket') && col2Tree.includes('work-only-pkg'), '所选两列有差异的插件保留')
+assert.ok(!col2Tree.includes('same-pkg'), '所选两列状态一致的插件在开启只看所选差异后被过滤')
+
+// ---- 方案 3A Profile 管理页冒烟：统计卡、闲置清理与独有插件 ----
+const mProf = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: readyData, error: '' },
+    3: 'profiles',
+    15: 'Study',
+  },
+}) : {}))
+const profTree = JSON.stringify(mProf.App())
+assert.ok(!profTree.includes('undefined'), 'Profile 管理页不含 undefined')
+assert.ok(profTree.includes('cxpStatGrid'), 'Profile 管理页渲染统计卡片')
+assert.ok(profTree.includes('一键清理 (1)'), 'Profile 管理页渲染 Study 的闲置清理入口')
+assert.ok(profTree.includes('导出 JSON'), 'Profile 管理页包含快照导出入口')
+assert.ok(profTree.includes('本 Profile 独有启用插件'), 'Profile 管理页渲染独有插件区块')
+assert.ok(profTree.includes('全部已启用插件'), 'Profile 管理页渲染全部已启用插件紧凑标签墙')
+
+// ---- 分组管理/移入分组弹窗冒烟：内联新建、重命名与删除 ----
+const mMove = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: readyData, error: '' },
+    17: { kind: 'move', pkgs: ['dshmarket'], target: '常用工具' },
+  },
+}) : {}))
+const moveTree = JSON.stringify(mMove.App())
+assert.ok(!moveTree.includes('undefined'), '移入分组弹窗不含 undefined')
+assert.ok(moveTree.includes('重命名分组 常用工具'), '移入分组弹窗包含重命名按钮')
+assert.ok(moveTree.includes('删除分组 常用工具'), '移入分组弹窗包含删除按钮')
+assert.ok(moveTree.includes('+ 新建'), '移入分组弹窗包含内联新建')
 
 const mdOut = JSON.stringify(mod.renderMarkdown('<p align="center"><a href="README.en.md">English</a></p>\n| 功能 | 说明 |\n| --- | --- |\n| A | B |', true))
 assert.ok(!mdOut.includes('<p'), 'renderMarkdown 不泄露裸 HTML 标签')

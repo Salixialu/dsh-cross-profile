@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "跨 profile 插件",
-    "description": "按 Linear 极简风格集中管理所有 DSH profile 的插件存在与搭配：分组对比、拖拽归类、★ 标好用、DSH 内读介绍、多选插件 AI 对比选型、多 profile 同步与卸载，以及 profile 新建/克隆/备注/安全删除；支持长任务进度与中止、运行日志、报错兜底与一键诊断。",
+    "description": "按 Linear 极简风格集中管理所有 DSH profile 的插件存在与搭配：列头单选/多选筛选与差异对比、分组管理、拖拽归类、★ 标好用、DSH 内读介绍、多选插件 AI 对比选型、多 profile 同步与卸载；Profile 管理提供统计卡、闲置包一键清理、独有/全部启用标签墙、快照 JSON 导出/导入，以及新建/克隆/备注/安全删除；支持长任务进度与中止、运行日志、报错兜底与一键诊断。",
     "detail": "docs/DETAIL.md"
   },
   "label": "跨 profile 插件",

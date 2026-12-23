@@ -1309,7 +1309,38 @@ function makeRoutes(ctx, opts) {
             let bundles = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']
             let extraDsh = {}
             const baseName = typeof body.base === 'string' ? body.base.trim() : ''
-            if (baseName && baseName !== '__template') {
+            if (baseName === '__import') {
+              const snap = body.snapshot
+              if (snap === null || typeof snap !== 'object' || Array.isArray(snap)) {
+                return writeJson(res, 400, { error: '导入快照格式无效' })
+              }
+              if (snap.bundles !== undefined) {
+                if (!Array.isArray(snap.bundles)) return writeJson(res, 400, { error: '快照 bundles 必须是数组' })
+                const cleanBundles = []
+                for (const b of snap.bundles) {
+                  const bBad = badName(b, PKG_RE, '包名')
+                  if (bBad !== undefined) return writeJson(res, 400, { error: bBad })
+                  const clean = String(b).trim()
+                  if (!cleanBundles.includes(clean)) cleanBundles.push(clean)
+                }
+                for (const reqBase of ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']) {
+                  if (!cleanBundles.includes(reqBase)) cleanBundles.unshift(reqBase)
+                }
+                bundles = cleanBundles
+              }
+              if (snap.dependencies !== undefined) {
+                if (snap.dependencies === null || typeof snap.dependencies !== 'object' || Array.isArray(snap.dependencies)) {
+                  return writeJson(res, 400, { error: '快照 dependencies 必须是对象' })
+                }
+                for (const [k, v] of Object.entries(snap.dependencies)) {
+                  const kBad = badName(k, PKG_RE, '包名')
+                  const vBad = badName(String(v), VERSION_RE, '版本号')
+                  if (kBad !== undefined) return writeJson(res, 400, { error: kBad })
+                  if (vBad !== undefined) return writeJson(res, 400, { error: vBad })
+                  deps[k.trim()] = String(v).trim()
+                }
+              }
+            } else if (baseName && baseName !== '__template') {
               const baseBad = badName(baseName, PROFILE_RE, '源 profile 名')
               if (baseBad !== undefined) return writeJson(res, 400, { error: baseBad })
               const baseManifest = readManifest(baseName)

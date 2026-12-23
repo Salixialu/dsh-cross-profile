@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Cross-profile plugins",
-    "description": "Manage plugin pairing across every DSH profile in a clean Linear-inspired matrix: group and drag plugins, star favorites, read plugin docs inside DSH, multi-select for AI comparison, sync or uninstall across profiles, and create/clone/label/delete profiles; with long-task progress and stop control, local logs and errors, crash boundary and one-click diagnostics.",
+    "description": "Manage plugin pairing across every DSH profile in a clean Linear-inspired matrix: filter and compare multiple columns, organize groups and drag plugins, star favorites, read plugin docs inside DSH, AI-compare selected plugins, sync or uninstall across profiles. Profile management adds stats, idle-package cleanup, unique/all-enabled tag walls, snapshot JSON export/import, plus create/clone/label/delete profiles; with long-task progress, logs, crash boundary and diagnostics.",
     "detail": "docs/DETAIL.md"
   },
   "label": "Cross-profile plugins",
