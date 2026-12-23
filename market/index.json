@@ -30,7 +30,7 @@
           "source": {
             "type": "git",
             "url": "https://github.com/Salixialu/dsh-cross-profile",
-            "commit": "527ba79084241bdc889198f2f197a19dbfe575fb"
+            "commit": "b7b7dce63da49c94b1724fa7e6403378ceb94242"
           },
           "engines": {}
         }
