@@ -93,7 +93,7 @@
 `package.json` 声明 `fs:read`、`fs:write`、`subprocess`、`network:egress`、`network:ingress`，并带 `remote-access` 标签。其中 `subprocess` 与 `network:ingress` 实际在用，但部分静态检查只识别 `ctx.subprocess` / `ctx.webServer` 字面量：
 
 - **subprocess**：实现用 `node:child_process` 的 `spawn` 调用 `dsh plugin` 或 `pnpm`；未走 `ctx.subprocess` 门面。
-- **network:ingress**：实现用 `ctx.inject(['webServer'])` 取 web 上下文再 `server.register(route)` 注册仅本机回环访问的路由（包括日志读取/清空/追加接口）；未命中 `ctx.webServer` 字面量。
+- **network:ingress**：实现用 `ctx.inject(['webServer'])` 取 web 上下文，再以 `server.register({ ...route, auth: 'required' })` 注册全部 13 条路由（包括日志读取/清空/追加接口）；未命中 `ctx.webServer` 字面量。每条路由先由 DSH 0.2.3+ 宿主路由准入校验，匿名请求在进入 handler 前被拒绝；`package.json` 的 `engines.dsh: ">=0.2.3"` 阻止会忽略 `auth` 字段的旧宿主安装。handler 内保留的 `isLoopback` / `postGuard`（本机回环、Host/Origin、同源写校验）只作为纵深防御，不再作为唯一访问控制。
 - **network:egress**：通过宿主 `ctx.llm` 调用默认模型进行 AI 对比；使用进程级网络出口。
 
 不要为了消除静态 WARN 删除这些真实声明。官方包目录默认按 `APPDATA/npm/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai` 推断；也可用 `DSH_OFFICIAL_NODE_MODULES` 覆盖（测试用它隔离真实环境）。

@@ -35,7 +35,7 @@
 ## 功能
 
 - **全局矩阵**：行是插件、列是 profile；格子显示「● 已启用 / ○ 已停用 / — 未安装」，点击可启停，未安装二次确认后装入。运行中的列头带绿点。
-- **列头筛选与多列对比**：单击列头筛选单列；`Ctrl`（macOS `Cmd`）/`Shift` 多选列头后，点「只看所选差异」仅看挂载或安装状态不同的插件。选中列高亮，其他列保留作参照，仍可叠加搜索与「全部 / ★ 好用」。
+- **列头筛选与多列对比**：单击列头筛选单列；`Ctrl`（macOS `Cmd`）/`Shift` 多选列头后，点「只看所选差异」仅看挂载或安装状态不同的插件；可叠加搜索与「全部 / ★ 好用」。
 - **分组与整理**：拖动握柄换组、折叠整组；「更多 → 管理分组…」内联新建、重命名、删除分组（只删分组不卸载，成员回到未分组）。支持 ★、屏蔽、按需显示官方包；行尾「⋯」菜单自动向上/向下弹出防裁剪。
 - **批量与 AI 对比**：勾选 1–12 个插件可同步到多个 profile、批量移入分组，或让 DSH 默认模型从「去重精简 / 编程研发 / 轻量低载」三种视角给出选型建议；结果在侧边抽屉展示，可随时增删对比项，模型不可用时如实报错。
 - **详情抽屉**：点击插件名在 DSH 内读取本地 README、功能简介、能力声明与各 profile 状态；支持个人备注、标好用，标题旁有仓库主页/源码外链。
@@ -47,12 +47,12 @@
 - **搭配快照导出 / 导入**：「导出 JSON」复制当前 Profile 的 `bundles`、`dependencies`、名称与备注（失败时弹只读文本可手动复制）。新建/克隆时「从搭配快照 JSON 导入…」粘贴后创建**新** Profile 并装依赖；后端校验包名/版本、去重 bundles、补回官方基础 bundle，不覆盖已有 Profile。
 - **长任务进度与安全停止**：安装、卸载、同步、闲置清理逐项串行执行；右下角进度胶囊显示 `当前步骤/总数`、目标与已耗时，可「停止后续」（等当前子进程安全收尾），运行中阻止冲突操作。
 - **更可靠的安装 / 卸载**：`desktop` 直接调用本机 `pnpm add/remove`，其他 Profile 走 `dsh plugin add/remove`。彻底卸载清理依赖、`bundles`、`node_modules` 包目录与空 `@scope` 目录，仅挂 `bundles` 的残留包也能清理；DSH 基础包受保护。
-- **运行日志、崩溃兜底与诊断**：「更多 → 运行日志与报错」看最近 200 条操作、耗时、环境摘要和子进程输出，可仅看报错、展开、清空、复制诊断。ErrorBoundary 防渲染白屏；配置与 manifest 原子写入，改写 `package.json` 前保留 `package.json.bak`。
+- **运行日志与诊断**：「更多 → 运行日志与报错」看最近 200 条操作、耗时、环境摘要和子进程输出，可仅看报错、展开、清空、复制诊断；ErrorBoundary 防渲染白屏。
 - **中英双语界面**，跟随 DSH 当前语言。
 
 ## 安装
 
-需要 DeepSeek Harness（在 `0.2.2-rc.5` 验证）。仅通过 GitHub 分发，未发布 npm。
+DeepSeek Harness **0.2.3+**（已验 `0.3.0-rc.3`）；仅 GitHub 分发。
 
 ```bash
 dsh plugin --profile <你的 profile> add github:Salixialu/dsh-cross-profile
@@ -61,7 +61,7 @@ dsh plugin --profile <你的 profile> add github:Salixialu/dsh-cross-profile
 重启该 Profile 后，左侧栏出现「跨 profile 插件」。固定到最新版：
 
 ```bash
-dsh plugin --profile <你的 profile> add github:Salixialu/dsh-cross-profile#v0.3.0
+dsh plugin --profile <你的 profile> add github:Salixialu/dsh-cross-profile#v0.4.0
 ```
 
 卸载：
@@ -81,7 +81,7 @@ dsh plugin --profile <你的 profile> remove @local/dsh-cross-profile
 
 ## 工作原理
 
-- 路由只在**本机回环地址**注册（`/api/dsh-cross-profile/*`），写操作校验同源；日志接口同样校验回环与同源。
+- 13 条 `/api/dsh-cross-profile/*` 路由在 `server.register` 时显式声明 `auth: 'required'`，由 DSH 0.2.3+ 路由准入校验登录会话，匿名请求无法进入 handler；`engines.dsh >=0.2.3` 阻止忽略该字段的旧宿主安装。handler 内保留本机回环、Host/Origin 与同源校验作纵深防御。
 - 读取 `<DSH_HOME>/profiles/*/package.json` 的依赖与 `dsh.profile.bundles` 判断状态；启停只改 `dsh.profile.bundles`。
 - 配置和 manifest 原子替换（临时文件 → rename）；每次改写 manifest 前把上一版保存为 `package.json.bak`。
 - `desktop` 用本机 `pnpm add/remove`（装入后为带 `dsh.bundle` 的包挂载 bundles），其余 Profile 用 `dsh plugin add|remove`；导入快照在新 Profile 调用 `dsh plugin install`。需要命令在 PATH 且可访问 npm registry。
@@ -91,7 +91,7 @@ dsh plugin --profile <你的 profile> remove @local/dsh-cross-profile
 
 ## 能力与限制
 
-- 声明 `fs:read`、`fs:write`、`subprocess`、`network:egress`、`network:ingress` 能力与 `remote-access` 标签：读写本机 Profile 与插件文档、启动子进程装卸包、调用宿主默认模型做 AI 对比、注册仅限本机访问的路由。
+- 声明 `fs:read`、`fs:write`、`subprocess`、`network:egress`、`network:ingress` 与 `remote-access`：读写本机 Profile/插件文档、启动子进程装卸包、调用默认模型做 AI 对比、注册受 DSH 路由准入保护的本机路由。
 
 - **数据与隐私**：插件不上传日志或 Profile 数据；AI 对比仅发送所选插件说明给 DSH 配置的模型。日志只存本机；仅当点击「复制诊断信息」/「导出 JSON」时写剪贴板（分别含最近 30 条日志与错误栈、依赖来源串；`link:` 依赖可能含本机路径）。导入会按来源装包，**不要导入不可信 JSON**；分享前请检查。
 - **重启生效**：落盘的是 Profile manifest，运行中的进程不会热切换插件。

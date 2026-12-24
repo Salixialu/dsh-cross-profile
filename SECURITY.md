@@ -5,7 +5,7 @@
 ## 它在本机做什么
 
 - 声明并使用了 `fs:read`、`fs:write`、`subprocess`、`network:egress`、`network:ingress` 能力，以及 `remote-access` 标签。
-- 注册 `/api/dsh-cross-profile/*` 路由，校验请求来自本机回环并拒绝跨站写请求。
+- 所有 `/api/dsh-cross-profile/*` 路由（共 13 条）在 `webServer.register` 时显式声明 `auth: 'required'`，由 DSH 0.2.3+ 的宿主路由准入在进入 handler 前验证登录会话/连接，匿名请求会被拒绝；`engines.dsh >=0.2.3` 阻止会忽略 `WebRoute.auth` 的 DSH 0.2.2 及更早版本安装。handler 内仍保留本机回环、Host/Origin 与同源写校验作为纵深防御，但它们不是宿主准入的替代品。
 - `mount`、`groups`、`favorite`、`note`、`hide`、`profile` 等修改本机 `<DSH_HOME>` 下的 profile manifest（`package.json`）或插件自己的 `cross-profile.json`；写入采用临时文件 + rename，并在改写 manifest 前保留上一版为 `package.json.bak`。
 - `fill`、`uninstall` 通过本机子进程安装、移除包：`desktop` profile 直接调用 `pnpm add/remove`，其余 profile 调用 `dsh plugin`。彻底卸载会移除目标 profile 的 `node_modules` 中对应包目录和空的 `@scope` 目录。Profile 闲置包一键清理复用同一卸载接口。
 - `profile` 的快照导入（`base: "__import"`）只在目标名不存在时创建**新** Profile：校验 bundles 包名并去重、补回官方基础 bundle，校验 dependencies 的包名与来源字符串；若含依赖，随后在本机执行 `dsh plugin --profile <新名> install`，会下载并安装依赖中指定的第三方代码。不覆盖已有 Profile，也不会自动执行快照中的任何命令。

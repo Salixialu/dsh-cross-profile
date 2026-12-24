@@ -104,7 +104,11 @@ mod.apply({
 }, { run: mockRun })
 
 assert.equal(routes.size, 13, 'thirteen routes registered')
+for (const [name, route] of routes) {
+  assert.equal(route.auth, 'required', name + ' route must require DSH admission')
+}
 console.log('✓ 路由注册:', [...routes.keys()].join(', '))
+console.log('✓ 路由准入: 13 条路由均声明 auth=required')
 
 function call(name, { method = 'GET', url = '', body, headers = {}, remote = '127.0.0.1', raw = false } = {}) {
   const req = {

@@ -1532,7 +1532,9 @@ export function apply(ctx, opts) {
   ctx.inject(['webServer'], (webCtx) => {
     webCtx.effect(() => {
       const server = webCtx.webServer
-      const disposers = routes.map((route) => server.register(route))
+      // DSH 0.2.3+ admits every route through its auth policy before the handler runs.
+      // Per-handler isLoopback/postGuard checks remain as defence in depth only.
+      const disposers = routes.map((route) => server.register({ ...route, auth: 'required' }))
       return () => {
         for (const dispose of disposers) {
           try {
