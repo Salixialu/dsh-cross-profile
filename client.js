@@ -31,6 +31,7 @@ window.__ModuleLoader__.load({
         more: '更多',
         refresh: '刷新',
         newGroup: '+ 新建分组',
+        aiGroup: 'AI 智能分组…',
         showOfficial: '显示官方插件',
         showHidden: '显示已屏蔽',
         searchPlaceholder: '搜索插件或用途…',
@@ -110,6 +111,7 @@ window.__ModuleLoader__.load({
         more: 'More',
         refresh: 'Refresh',
         newGroup: '+ New group',
+        aiGroup: 'AI Smart Group…',
         showOfficial: 'Show built-in plugins',
         showHidden: 'Show hidden',
         searchPlaceholder: 'Search plugins…',
@@ -664,6 +666,39 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
 
     function isBuiltin(pkg) {
       return typeof pkg === 'string' && pkg.startsWith('@deepseek-ai/')
+    }
+
+    function mergePreviewGroups(savedGroups, previewGroups, targetPkgs, mode) {
+      const out = []
+      const indexByName = new Map()
+      if (mode !== 'all') {
+        for (const g of savedGroups || []) {
+          if (!g || typeof g.name !== 'string') continue
+          const gName = g.name.trim()
+          if (!gName) continue
+          const kept = Array.isArray(g.packages) ? g.packages : []
+          if (!indexByName.has(gName)) {
+            indexByName.set(gName, out.length)
+            out.push({ name: gName, packages: [...kept] })
+          } else {
+            const ex = out[indexByName.get(gName)]
+            for (const p of kept) if (!ex.packages.includes(p)) ex.packages.push(p)
+          }
+        }
+      }
+      for (const g of previewGroups || []) {
+        const gName = typeof g?.name === 'string' ? g.name.trim().slice(0, 40) : ''
+        const pkgs = Array.isArray(g?.packages) ? g.packages : []
+        if (!gName || pkgs.length === 0) continue
+        if (indexByName.has(gName)) {
+          const ex = out[indexByName.get(gName)]
+          for (const p of pkgs) if (!ex.packages.includes(p)) ex.packages.push(p)
+        } else {
+          indexByName.set(gName, out.length)
+          out.push({ name: gName, packages: [...pkgs] })
+        }
+      }
+      return out
     }
 
     function calcMenuPos(rect, viewport, itemCount) {
@@ -1593,6 +1628,69 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
         }
       }, [])
 
+      const openAiGroupModal = useCallback(() => {
+        setTopMenuOpen(false)
+        setOpenMenu(null)
+        setModal({
+          kind: 'aiGroup',
+          mode: 'ungrouped',
+          hint: '',
+          loading: false,
+          error: '',
+          model: '',
+          analyzedCount: 0,
+          appliedMode: 'ungrouped',
+          targetPkgs: [],
+          preview: null,
+        })
+      }, [])
+
+      const runAiGroupRequest = useCallback(async (mode, hint) => {
+        const targetPkgs = [...basePackages]
+        if (targetPkgs.length === 0) {
+          setModal((m) => (m && m.kind === 'aiGroup' ? { ...m, error: '当前没有可分组的插件。' } : m))
+          return
+        }
+        if (mode === 'ungrouped') {
+          const occupied = new Set()
+          for (const g of savedGroups) for (const p of g.packages || []) occupied.add(p)
+          if (targetPkgs.every((p) => occupied.has(p))) {
+            setModal((m) => (m && m.kind === 'aiGroup'
+              ? { ...m, loading: false, error: '当前可见插件均已在自定义分组中，请切换为「全量重新分组」。' }
+              : m))
+            return
+          }
+        }
+        setModal((m) => (m && m.kind === 'aiGroup' ? { ...m, loading: true, error: '' } : m))
+        try {
+          const res = await apiPost('ai-group', { mode, hint, pkgs: targetPkgs })
+          if (!res || !res.ok) {
+            if (res && !res.unavailable && !res.empty) setUnreadError(true)
+            setModal((m) => (m && m.kind === 'aiGroup'
+              ? { ...m, loading: false, error: (res && res.error) || '智能分组生成失败' }
+              : m))
+            return
+          }
+          setModal((m) => (m && m.kind === 'aiGroup'
+            ? {
+                ...m,
+                loading: false,
+                error: '',
+                model: res.model || '',
+                analyzedCount: res.analyzedCount || targetPkgs.length,
+                appliedMode: res.mode || mode,
+                targetPkgs,
+                preview: Array.isArray(res.aiGroups) ? res.aiGroups : [],
+              }
+            : m))
+        } catch (e) {
+          setUnreadError(true)
+          setModal((m) => (m && m.kind === 'aiGroup'
+            ? { ...m, loading: false, error: String((e && e.message) || e) }
+            : m))
+        }
+      }, [basePackages, savedGroups])
+
       const openLogsDrawer = useCallback(async (errorsOnly) => {
         const only = Boolean(errorsOnly)
         setTopMenuOpen(false)
@@ -2434,7 +2532,8 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                     onClick: createInlineGroup,
                   }, '+ 新建'))),
               isManageOnly
-                ? h('div', { className: 'cxpModalActs' },
+                ? h('div', { className: 'cxpModalActs', style: { justifyContent: 'space-between' } },
+                    h('button', { type: 'button', className: 'cxpBtn', onClick: openAiGroupModal }, 'AI 智能分组'),
                     h('button', { type: 'button', className: 'cxpBtn pri', onClick: () => setModal(null) }, t('close')))
                 : h('div', { className: 'cxpModalActs' },
                     h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('cancel')),
@@ -2448,6 +2547,131 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                         persistGroupMove(pkgs, typed || target)
                       },
                     }, t('confirm')))))
+        }
+
+        if (modal.kind === 'aiGroup') {
+          const occupiedSet = new Set()
+          for (const g of savedGroups) for (const p of g.packages || []) occupiedSet.add(p)
+          const ungroupedCount = basePackages.filter((p) => !occupiedSet.has(p)).length
+          const existingNameSet = new Set(savedGroups.map((g) => g.name))
+          const presets = ['按功能场景', '官方与扩展分离', '精简 4 大类']
+          const preview = Array.isArray(modal.preview) ? modal.preview : null
+          const applyPreview = async () => {
+            if (!preview) return
+            const nextGroups = mergePreviewGroups(savedGroups, preview, modal.targetPkgs, modal.appliedMode)
+            try {
+              const res = await apiPost('groups', { groups: nextGroups })
+              setState((s) => (s.data ? { ...s, data: { ...s.data, groups: res.groups } } : s))
+              setModal(null)
+              showToast('已应用智能分组（共 ' + (res.groups || []).length + ' 个分组）')
+            } catch (e) {
+              setModal((m) => (m && m.kind === 'aiGroup' ? { ...m, error: String((e && e.message) || e) } : m))
+            }
+          }
+          return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget && !modal.loading) setModal(null) } },
+            h('div', { className: 'cxpModal', style: { width: 'min(580px, 94vw)' } },
+              h('h3', null, 'AI 智能分组'),
+              h('p', null, modal.mode === 'all'
+                ? '全量重新分组将替换现有全部自定义分组，不保留旧分组残留；不会安装或卸载任何插件。'
+                : '仅整理尚未加入自定义分组的插件，保留已有手工分组；不会安装或卸载任何插件。'),
+              h('div', { className: 'cxpModalBox', style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+                h('div', { className: 'cxpOptGrid' },
+                  h('button', {
+                    type: 'button',
+                    className: 'cxpOptPill' + (modal.mode === 'ungrouped' ? ' active' : ''),
+                    disabled: modal.loading,
+                    onClick: () => setModal((m) => ({ ...m, mode: 'ungrouped', error: '' })),
+                  },
+                    h('span', { className: 'cxpVchk' + (modal.mode === 'ungrouped' ? ' checked' : '') }, modal.mode === 'ungrouped' ? h(CheckIcon) : null),
+                    '仅整理未自定义分组 (' + ungroupedCount + ')'),
+                  h('button', {
+                    type: 'button',
+                    className: 'cxpOptPill' + (modal.mode === 'all' ? ' active' : ''),
+                    disabled: modal.loading,
+                    onClick: () => setModal((m) => ({ ...m, mode: 'all', error: '' })),
+                  },
+                    h('span', { className: 'cxpVchk' + (modal.mode === 'all' ? ' checked' : '') }, modal.mode === 'all' ? h(CheckIcon) : null),
+                    '全量重新分组 (' + basePackages.length + ')')),
+                h('div', { className: 'cxpOptGrid' },
+                  presets.map((p) => h('button', {
+                    key: p, type: 'button',
+                    className: 'cxpBtn sm' + (modal.hint === p ? ' pri' : ''),
+                    disabled: modal.loading,
+                    onClick: () => setModal((m) => ({ ...m, hint: m.hint === p ? '' : p })),
+                  }, p))),
+                h('input', {
+                  className: 'cxpInp',
+                  value: modal.hint || '',
+                  disabled: modal.loading,
+                  placeholder: '可选补充要求，例如：把搜索、文档、绘图分开…',
+                  onChange: (e) => setModal((m) => ({ ...m, hint: e.target.value })),
+                  onKeyDown: (e) => {
+                    if (e.key === 'Enter' && !modal.loading) {
+                      e.preventDefault()
+                      runAiGroupRequest(modal.mode, modal.hint)
+                    }
+                  },
+                }),
+                modal.error ? h('div', { className: 'cxpWarnBox', style: { marginBottom: 0 } }, modal.error) : null,
+                preview ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+                  h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, color: 'var(--cxp-ink-s)' } },
+                    h('span', null, '预览结果 · 已为 ' + modal.analyzedCount + ' 个插件规划 ' + preview.length + ' 组' + (modal.model ? '（' + modal.model + '）' : '')),
+                    h('span', { style: { fontSize: 11, color: 'var(--cxp-ink-t)' } }, '可直接修改组名或移除分组')),
+                  h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 280, overflowY: 'auto', paddingRight: 2 } },
+                    preview.length === 0
+                      ? h('div', { style: { fontSize: 12, color: 'var(--cxp-ink-t)', padding: '8px 4px' } }, '已清空预览分组，点击应用将不新增任何组。')
+                      : preview.map((g, idx) => {
+                          const isMergeExisting = modal.appliedMode === 'ungrouped' && existingNameSet.has((g.name || '').trim())
+                          return h('div', { key: 'aig-' + idx, className: 'cxpSubCard', style: { gap: 8 } },
+                            h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+                              h('input', {
+                                className: 'cxpInp',
+                                style: { height: 26, fontSize: 12, fontWeight: 600, flex: 1 },
+                                value: g.name,
+                                maxLength: 40,
+                                onChange: (e) => {
+                                  const val = e.target.value
+                                  setModal((m) => (m && m.kind === 'aiGroup' && Array.isArray(m.preview)
+                                    ? { ...m, preview: m.preview.map((item, i) => (i === idx ? { ...item, name: val } : item)) }
+                                    : m))
+                                },
+                              }),
+                              isMergeExisting ? h('span', { className: 'cxpTag', style: { color: 'var(--cxp-pri-h)', borderColor: 'rgba(107,120,245,.35)' } }, '合入已有组') : null,
+                              h('span', { style: { fontSize: 11, color: 'var(--cxp-ink-t)', flex: 'none' } }, (g.packages || []).length + ' 项'),
+                              h('button', {
+                                type: 'button',
+                                className: 'cxpMoveIcon danger',
+                                title: '移除此分组（组内插件保留在自动/未分组）',
+                                'aria-label': '移除预览分组 ' + g.name,
+                                onClick: () => setModal((m) => (m && m.kind === 'aiGroup' && Array.isArray(m.preview)
+                                  ? { ...m, preview: m.preview.filter((_, i) => i !== idx) }
+                                  : m)),
+                              }, '×')),
+                            h('div', { className: 'cxpChipWall' },
+                              (g.packages || []).map((pkg) => h('span', {
+                                key: pkg,
+                                className: 'cxpPkgChip',
+                                style: { cursor: 'default' },
+                                title: (metaMap[pkg] && metaMap[pkg].description) || pkg,
+                              }, pkg))))
+                        }))) : null),
+              h('div', { className: 'cxpModalActs', style: { justifyContent: 'space-between' } },
+                h('button', {
+                  type: 'button',
+                  className: 'cxpBtn' + (preview ? '' : ' pri'),
+                  disabled: modal.loading,
+                  onClick: () => runAiGroupRequest(modal.mode, modal.hint),
+                },
+                  modal.loading ? h('span', { className: 'cxpSpin sm' }) : null,
+                  modal.loading ? '正在分析规划…' : (preview ? '重新生成' : '生成分组方案')),
+                h('div', { style: { display: 'flex', gap: 8 } },
+                  h('button', { type: 'button', className: 'cxpBtn', disabled: modal.loading, onClick: () => setModal(null) }, t('cancel')),
+                  preview ? h('button', {
+                    type: 'button',
+                    className: 'cxpBtn pri',
+                    disabled: modal.loading,
+                    onClick: applyPreview,
+                  }, '应用分组') : null))))
         }
 
         if (modal.kind === 'newGroup') {
@@ -2820,6 +3044,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
           topMenuOpen ? h('div', { className: 'cxpMenu', style: { top: 36 } },
             h('button', { type: 'button', className: 'cxpMenuItem', onClick: () => { setTopMenuOpen(false); setModal({ kind: 'newGroup', name: '' }) } }, t('newGroup')),
             h('button', { type: 'button', className: 'cxpMenuItem', onClick: () => { setTopMenuOpen(false); setModal({ kind: 'move', pkgs: [], target: '' }) } }, '管理分组…'),
+            h('button', { type: 'button', className: 'cxpMenuItem', onClick: openAiGroupModal }, t('aiGroup')),
             h('button', { type: 'button', className: 'cxpMenuItem', onClick: () => { setTopMenuOpen(false); setShowOfficial((v) => !v) } },
               h('span', null, t('showOfficial')), h('span', { style: { color: 'var(--cxp-pri)' } }, showOfficial ? '✓' : '')),
             hiddenSet.size > 0 ? h('button', { type: 'button', className: 'cxpMenuItem', onClick: () => { setTopMenuOpen(false); setShowHidden((v) => !v) } },
@@ -2914,6 +3139,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
       classify,
       parseNote,
       isBuiltin,
+      mergePreviewGroups,
       stateOf,
       hasDiffAcross,
       calcMenuPos,

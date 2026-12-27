@@ -1,11 +1,11 @@
 {
   "name": "@local/dsh-cross-profile",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "license": "MIT",
   "author": "Salixialu",
-  "description": "Cross-profile plugin matrix for DeepSeek Harness: filter and compare multiple profile columns, manage plugins across profiles, review profile stats and idle packages, manage groups, export/import profile snapshots, and get AI comparison, long-task progress, logs and diagnostics.",
+  "description": "Cross-profile plugin matrix for DeepSeek Harness: filter and compare profile columns, manage plugins and groups, get AI comparison and AI-powered group organization with preview, clean idle packages, export/import profile snapshots, and track long tasks with logs and diagnostics.",
   "keywords": [
     "deepseek-harness",
     "dsh",

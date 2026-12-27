@@ -12,6 +12,7 @@
  *   - note/hide:  保留备注与屏蔽兼容
  *   - profile:    新建 / 克隆 / 用途备注 / 安全删除（禁删当前运行 profile）
  *   - ai-compare: 多选插件后调用宿主 ctx.llm 生成对比选型建议
+ *   - ai-group:   调用宿主 ctx.llm 为插件生成语义智能分组方案
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -759,9 +760,9 @@ function runLine(line, cwd, timeoutMs) {
   })
 }
 
-/* ------------------------------ AI 对比 ------------------------------ */
+/* ------------------------------ AI 能力（对比 & 智能分组） ------------------------------ */
 
-async function runAiCompare(ctx, pkgs, focus) {
+async function callDefaultLlm(ctx, system, userText, maxTokens = 1600) {
   let selected = null
   let llm = null
   try {
@@ -778,6 +779,51 @@ async function runAiCompare(ctx, pkgs, focus) {
     }
   }
 
+  const own = new AbortController()
+  const timer = setTimeout(() => own.abort(), 60000)
+  try {
+    const lightweight = (controls, info) => {
+      const efforts = info?.reasoning?.efforts
+      const chosen = efforts?.find((e) => e.id === 'low') ?? efforts?.[0]
+      return chosen ? { ...controls, reasoningEffort: chosen.id } : controls
+    }
+    const prepared = await llm.prepareCall(
+      { provider: selected.provider, model: selected.model, maxTokens },
+      own.signal,
+      lightweight,
+    )
+    if (!prepared || typeof prepared.stream !== 'function') {
+      return { ok: false, error: '模型调用初始化失败' }
+    }
+    const blocks = new Map()
+    const stream = prepared.stream({
+      ...prepared.config,
+      system,
+      messages: [{ role: 'user', content: [{ type: 'text', text: userText }] }],
+      tools: [],
+      signal: own.signal,
+    })
+    for await (const c of stream) {
+      if (!c) continue
+      if (c.type === 'text-delta' && typeof c.text === 'string') {
+        blocks.set(c.index ?? 0, (blocks.get(c.index ?? 0) || '') + c.text)
+      } else if (c.type === 'block-end' && c.block?.type === 'text' && typeof c.block.text === 'string') {
+        blocks.set(c.index ?? 0, c.block.text)
+      } else if (c.type === 'finish' && c.reason?.kind === 'error') {
+        throw new Error(c.reason?.failure?.code || '模型返回错误')
+      }
+    }
+    const text = [...blocks].sort(([a], [b]) => a - b).map(([, v]) => v).join('').trim()
+    if (!text) return { ok: false, error: '模型未返回有效文本' }
+    return { ok: true, model: selected.model, text }
+  } catch (error) {
+    return { ok: false, error: String(error && error.message ? error.message : error) }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function runAiCompare(ctx, pkgs, focus) {
   const snap = listProfiles()
   const details = pkgs.map((pkg) => {
     const d = detailOf(pkg)
@@ -810,47 +856,208 @@ async function runAiCompare(ctx, pkgs, focus) {
     '不要编造未提供的数据，字数控制在 350 字以内，条理清晰。',
   ].join('\n')
 
-  const own = new AbortController()
-  const timer = setTimeout(() => own.abort(), 60000)
-  try {
-    const lightweight = (controls, info) => {
-      const efforts = info?.reasoning?.efforts
-      const chosen = efforts?.find((e) => e.id === 'low') ?? efforts?.[0]
-      return chosen ? { ...controls, reasoningEffort: chosen.id } : controls
+  const res = await callDefaultLlm(ctx, system, JSON.stringify({ focus: focusHint, plugins: details }), 1600)
+  if (!res.ok) return res
+  return { ok: true, model: res.model, analysis: res.text }
+}
+
+function collectPackageBriefs(pkgs, snap, cfg) {
+  const meta = snap.meta || {}
+  const notes = cfg.notes || {}
+  const profiles = snap.profiles || []
+  const roots = [
+    profilesRoot() + '/node_modules',
+    OFFICIAL_NODE_MODULES,
+    ...profiles.map((p) => profileDir(p.name) + '/node_modules'),
+  ]
+  const specMap = new Map()
+  for (const p of profiles) {
+    for (const [k, v] of Object.entries(p.deps || {})) {
+      if (!specMap.has(k)) specMap.set(k, v)
     }
-    const prepared = await llm.prepareCall(
-      { provider: selected.provider, model: selected.model, maxTokens: 1600 },
-      own.signal,
-      lightweight,
-    )
-    if (!prepared || typeof prepared.stream !== 'function') {
-      return { ok: false, error: '模型调用初始化失败' }
-    }
-    const blocks = new Map()
-    const stream = prepared.stream({
-      ...prepared.config,
-      system,
-      messages: [{ role: 'user', content: [{ type: 'text', text: JSON.stringify({ focus: focusHint, plugins: details }) }] }],
-      tools: [],
-      signal: own.signal,
-    })
-    for await (const c of stream) {
-      if (!c) continue
-      if (c.type === 'text-delta' && typeof c.text === 'string') {
-        blocks.set(c.index ?? 0, (blocks.get(c.index ?? 0) || '') + c.text)
-      } else if (c.type === 'block-end' && c.block?.type === 'text' && typeof c.block.text === 'string') {
-        blocks.set(c.index ?? 0, c.block.text)
-      } else if (c.type === 'finish' && c.reason?.kind === 'error') {
-        throw new Error(c.reason?.failure?.code || '模型返回错误')
+  }
+  return pkgs.map((pkg) => {
+    const m = meta[pkg] || {}
+    const dir = resolvePackageDir(pkg, roots, specMap.get(pkg) || '')
+    const pj = dir ? readJsonSafe(join(dir, 'package.json')) : null
+    const caps = Array.isArray(pj?.dsh?.capabilities)
+      ? pj.dsh.capabilities.filter((x) => typeof x === 'string').slice(0, 8)
+      : []
+    let desc = (m.description || '').slice(0, 120)
+    const note = typeof notes[pkg] === 'string' ? notes[pkg].slice(0, 80) : ''
+    if (!desc && !note && dir) {
+      for (const rel of ['README.zh.md', 'README.md', 'readme.md']) {
+        const raw = readTextSafe(join(dir, rel), 400)
+        if (raw) {
+          desc = raw.replace(/<[^>]+>/g, ' ').replace(/[#*`>\[\]()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
+          break
+        }
       }
     }
-    const analysis = [...blocks].sort(([a], [b]) => a - b).map(([, v]) => v).join('').trim()
-    if (!analysis) return { ok: false, error: '模型未返回有效文本' }
-    return { ok: true, model: selected.model, analysis }
-  } catch (error) {
-    return { ok: false, error: String(error && error.message ? error.message : error) }
-  } finally {
-    clearTimeout(timer)
+    const item = { pkg }
+    if (m.title && m.title !== pkg) item.title = String(m.title).slice(0, 48)
+    if (desc) item.desc = desc
+    if (caps.length) item.caps = caps
+    if (note) item.note = note
+    return item
+  })
+}
+
+export function parseAiGroups(rawText, poolPkgs) {
+  let cleaned = String(rawText || '').trim()
+  const fence = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i)
+  if (fence) cleaned = fence[1].trim()
+
+  let parsed = null
+  const tryParse = (str) => {
+    try { return JSON.parse(str) } catch { return null }
+  }
+  parsed = tryParse(cleaned)
+  if (!parsed) {
+    const objStart = cleaned.indexOf('{')
+    const objEnd = cleaned.lastIndexOf('}')
+    if (objStart >= 0 && objEnd > objStart) parsed = tryParse(cleaned.slice(objStart, objEnd + 1))
+  }
+  if (!parsed) {
+    const arrStart = cleaned.indexOf('[')
+    const arrEnd = cleaned.lastIndexOf(']')
+    if (arrStart >= 0 && arrEnd > arrStart) parsed = tryParse(cleaned.slice(arrStart, arrEnd + 1))
+  }
+
+  const rawList = Array.isArray(parsed)
+    ? parsed
+    : (parsed && Array.isArray(parsed.groups) ? parsed.groups : null)
+  if (!rawList) return null
+
+  const poolSet = new Set(poolPkgs)
+  const claimed = new Set()
+  const byName = new Map()
+  const order = []
+
+  for (const entry of rawList) {
+    if (!entry || typeof entry !== 'object') continue
+    const name = typeof entry.name === 'string' ? entry.name.trim().slice(0, 40) : ''
+    if (!name || !Array.isArray(entry.packages)) continue
+    for (const p of entry.packages) {
+      if (typeof p !== 'string') continue
+      const pkg = p.trim()
+      if (!poolSet.has(pkg) || claimed.has(pkg)) continue
+      claimed.add(pkg)
+      if (!byName.has(name)) {
+        byName.set(name, [])
+        order.push(name)
+      }
+      byName.get(name).push(pkg)
+    }
+  }
+
+  const missed = poolPkgs.filter((p) => !claimed.has(p))
+  if (missed.length > 0) {
+    const fallbackName = byName.has('其他插件') ? '其他插件' : (byName.has('其他') ? '其他' : '其他插件')
+    if (!byName.has(fallbackName)) {
+      byName.set(fallbackName, [])
+      order.push(fallbackName)
+    }
+    byName.get(fallbackName).push(...missed)
+  }
+
+  return order
+    .map((name) => ({ name, packages: byName.get(name) }))
+    .filter((g) => g.packages.length > 0)
+}
+
+export function mergeGroupsPlan(existingGroups, aiGroups, targetPkgs, mode) {
+  const out = []
+  const indexByName = new Map()
+
+  if (mode !== 'all') {
+    for (const g of existingGroups || []) {
+      if (!g || typeof g.name !== 'string') continue
+      const name = g.name.trim()
+      if (!name) continue
+      const kept = Array.isArray(g.packages) ? g.packages : []
+      if (!indexByName.has(name)) {
+        indexByName.set(name, out.length)
+        out.push({ name, packages: [...kept] })
+      } else {
+        const existing = out[indexByName.get(name)]
+        for (const p of kept) if (!existing.packages.includes(p)) existing.packages.push(p)
+      }
+    }
+  }
+
+  for (const g of aiGroups || []) {
+    if (!g || !g.name || !Array.isArray(g.packages) || g.packages.length === 0) continue
+    if (indexByName.has(g.name)) {
+      const existing = out[indexByName.get(g.name)]
+      for (const p of g.packages) if (!existing.packages.includes(p)) existing.packages.push(p)
+    } else {
+      indexByName.set(g.name, out.length)
+      out.push({ name: g.name, packages: [...g.packages] })
+    }
+  }
+  return out
+}
+
+async function runAiGroup(ctx, targetPkgs, mode, hint) {
+  const snap = listProfiles()
+  const cfg = readConfig()
+  const existingGroups = Array.isArray(cfg.groups) ? cfg.groups : []
+  const occupied = new Set()
+  for (const g of existingGroups) {
+    for (const p of g.packages || []) occupied.add(p)
+  }
+
+  const poolPkgs = mode === 'all'
+    ? [...targetPkgs]
+    : targetPkgs.filter((p) => !occupied.has(p))
+
+  if (poolPkgs.length === 0) {
+    return {
+      ok: false,
+      empty: true,
+      error: '当前可见插件均已在自定义分组中，可切换为「全量重新分组」。',
+    }
+  }
+
+  const briefs = collectPackageBriefs(poolPkgs, snap, cfg)
+  const existingGroupNames = existingGroups.map((g) => g.name).filter(Boolean)
+  const cleanHint = typeof hint === 'string' ? hint.trim().slice(0, 120) : ''
+
+  const system = [
+    '你是 DeepSeek Harness (DSH) 插件整理助手。',
+    '请根据提供的插件包名、标题、简介、声明能力与用户备注，将它们归类为语义清晰、数量合理的中文分组。',
+    '要求：',
+    '1. 严格只输出 JSON，格式为：{"groups":[{"name":"分组名","packages":["pkg1","pkg2"]}]}，不要输出任何额外解释文字。',
+    '2. 每个分组名 2–8 个汉字为宜（最多不超过 20 字），总分组数控制在 2–8 个之间（插件少时可更少）。',
+    '3. 每个插件必须且只能出现在一个分组中，packages 内必须原样使用输入里的 pkg 字符串，不得遗漏或编造。',
+    mode === 'ungrouped' && existingGroupNames.length
+      ? '4. 已有自定义分组：' + JSON.stringify(existingGroupNames) + '。如果新插件适合归入已有分组，优先复用同名分组；不够再建新组。'
+      : '4. 按功能领域或使用场景划分，避免「插件」「工具」这种过于宽泛的单一分组把所有项堆在一起。',
+    cleanHint ? '5. 用户补充偏好：' + cleanHint : '',
+  ].filter(Boolean).join('\n')
+
+  const llmRes = await callDefaultLlm(
+    ctx,
+    system,
+    JSON.stringify({ mode, existingGroups: mode === 'ungrouped' ? existingGroupNames : [], plugins: briefs }),
+    2400,
+  )
+  if (!llmRes.ok) return llmRes
+
+  const aiGroups = parseAiGroups(llmRes.text, poolPkgs)
+  if (!aiGroups || aiGroups.length === 0) {
+    return { ok: false, error: '模型返回的分组格式无法解析，请重试。' }
+  }
+
+  const mergedGroups = mergeGroupsPlan(existingGroups, aiGroups, poolPkgs, mode)
+  return {
+    ok: true,
+    model: llmRes.model,
+    mode,
+    analyzedCount: poolPkgs.length,
+    aiGroups,
+    groups: mergedGroups,
   }
 }
 
@@ -1471,6 +1678,53 @@ function makeRoutes(ctx, opts) {
           ok: Boolean(result.ok),
           durationMs: Date.now() - t0,
           summary: result.ok ? 'AI 对比完成 (' + result.model + ')' : 'AI 对比失败: ' + (result.error || '未知错误'),
+          detail: result.ok ? '' : (result.error || ''),
+        })
+        writeJson(res, 200, result)
+      },
+    },
+    {
+      kind: 'exact',
+      path: ROUTE_PREFIX + 'ai-group',
+      handler: async (req, res) => {
+        if (!postGuard(req, res)) return
+        const body = await readJsonBody(req)
+        if (body === undefined) return writeJson(res, 400, { error: '请求体不是合法 JSON 对象' })
+        const mode = body.mode === 'all' ? 'all' : 'ungrouped'
+        const hint = typeof body.hint === 'string' ? body.hint.trim().slice(0, 120) : ''
+        let targetPkgs = []
+        if (body.pkgs !== undefined) {
+          if (!Array.isArray(body.pkgs) || body.pkgs.length === 0 || body.pkgs.length > 120) {
+            return writeJson(res, 400, { error: '请选择 1-120 个插件进行智能分组' })
+          }
+          const seen = new Set()
+          for (const p of body.pkgs) {
+            const bad = badName(p, PKG_RE, '包名')
+            if (bad !== undefined) return writeJson(res, 400, { error: bad })
+            const clean = p.trim()
+            if (!seen.has(clean)) { seen.add(clean); targetPkgs.push(clean) }
+          }
+        } else {
+          const snap = listProfiles()
+          const hiddenSet = new Set(snap.hidden || [])
+          const set = new Set()
+          for (const pr of snap.profiles || []) {
+            for (const k of Object.keys(pr.deps || {})) set.add(k)
+            for (const b of pr.bundles || []) set.add(b)
+          }
+          targetPkgs = [...set].filter((p) => !p.startsWith('@deepseek-ai/') && !hiddenSet.has(p)).sort((a, b) => a.localeCompare(b))
+        }
+        const t0 = Date.now()
+        const result = await runAiGroup(ctx, targetPkgs, mode, hint)
+        appendLog({
+          level: result.ok || result.empty ? 'info' : 'error',
+          action: 'ai-group',
+          target: mode + ' (' + targetPkgs.length + ')',
+          ok: Boolean(result.ok),
+          durationMs: Date.now() - t0,
+          summary: result.ok
+            ? 'AI 智能分组完成 (' + result.model + ', ' + result.aiGroups.length + ' 组)'
+            : 'AI 智能分组未完成: ' + (result.error || '未知错误'),
           detail: result.ok ? '' : (result.error || ''),
         })
         writeJson(res, 200, result)

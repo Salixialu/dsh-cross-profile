@@ -320,3 +320,65 @@ assert.ok(capTree.includes('(2/4)'), 'RunningCapsule 显示步数进度')
 assert.ok(capTree.includes('7s'), 'RunningCapsule 显示耗时')
 assert.ok(capTree.includes('停止后续') || capTree.includes('Stop next'), 'RunningCapsule 包含停止后续按钮')
 console.log('✓ RunningCapsule: 运行中提示、进度、耗时与停止后续按钮全验')
+
+// ---- AI 智能分组：顶部入口、预览弹窗与合并纯函数 ----
+const mTopMenu = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: readyData, error: '' },
+    9: true,
+  },
+}) : {}))
+const topMenuTree = JSON.stringify(mTopMenu.App())
+assert.ok(topMenuTree.includes('AI 智能分组') || topMenuTree.includes('AI Smart Group'), '更多菜单包含 AI 智能分组入口')
+
+const mAiGroup = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: readyData, error: '' },
+    17: {
+      kind: 'aiGroup',
+      mode: 'ungrouped',
+      hint: '按功能场景',
+      loading: false,
+      error: '',
+      model: 'deepseek-chat',
+      analyzedCount: 2,
+      appliedMode: 'ungrouped',
+      targetPkgs: ['dshmarket', 'dsh-free-search', 'dsh-mineru'],
+      preview: [
+        { name: '常用工具', packages: ['dsh-free-search'] },
+        { name: '文档阅读', packages: ['dsh-mineru'] },
+      ],
+    },
+  },
+}) : {}))
+const aiGroupTree = JSON.stringify(mAiGroup.App())
+assert.ok(!aiGroupTree.includes('undefined'), 'AI 智能分组弹窗不含 undefined')
+assert.ok(aiGroupTree.includes('合入已有组'), '增量分组命中已有分组名时提示合入已有组')
+assert.ok(aiGroupTree.includes('dsh-free-search') && aiGroupTree.includes('dsh-mineru'), '预览区渲染各组插件')
+assert.ok(aiGroupTree.includes('应用分组'), '预览完成后渲染应用分组按钮')
+
+assert.deepEqual(
+  m.mergePreviewGroups(
+    [{ name: '常用工具', packages: ['dshmarket'] }, { name: '隐藏组', packages: ['hidden-one'] }],
+    [{ name: '常用工具', packages: ['dsh-free-search'] }, { name: '新分组', packages: ['dsh-mineru'] }],
+    ['dshmarket', 'dsh-free-search', 'dsh-mineru'],
+    'ungrouped',
+  ),
+  [
+    { name: '常用工具', packages: ['dshmarket', 'dsh-free-search'] },
+    { name: '隐藏组', packages: ['hidden-one'] },
+    { name: '新分组', packages: ['dsh-mineru'] },
+  ],
+  'mergePreviewGroups 增量模式安全保留并合入已有分组',
+)
+assert.deepEqual(
+  m.mergePreviewGroups(
+    [{ name: '旧组A', packages: ['hidden-one'] }, { name: '常用工具', packages: ['dshmarket'] }],
+    [{ name: '新分组', packages: ['dshmarket'] }],
+    ['dshmarket'],
+    'all',
+  ),
+  [{ name: '新分组', packages: ['dshmarket'] }],
+  'mergePreviewGroups 全量模式不保留旧分组残留',
+)
+console.log('✓ AI 智能分组: 入口、预览弹窗渲染与合并逻辑全验')

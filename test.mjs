@@ -48,7 +48,8 @@ writeFileSync(join(official, 'dsh-no-bundle', 'package.json'), JSON.stringify({ 
 writeFileSync(join(official, 'stray-file.txt'), 'not a package')
 process.env.DSH_OFFICIAL_NODE_MODULES = official
 
-let mockLlmMode = 'off' // 'off' | 'ok'
+let mockLlmMode = 'off' // 'off' | 'ok' | 'aiGroup'
+let mockAiGroupText = ''
 const ranLines = []
 async function mockRun(line, cwd) {
   ranLines.push({ line, cwd })
@@ -88,7 +89,8 @@ mod.apply({
           return {
             config: cfg,
             async *stream() {
-              yield { type: 'text-delta', index: 0, text: '建议在 alpha 保留 dsh-ops。' }
+              const reply = mockLlmMode === 'aiGroup' ? mockAiGroupText : '建议在 alpha 保留 dsh-ops。'
+              yield { type: 'text-delta', index: 0, text: reply }
               yield { type: 'finish', reason: { kind: 'stop' } }
             },
           }
@@ -103,12 +105,12 @@ mod.apply({
   }),
 }, { run: mockRun })
 
-assert.equal(routes.size, 13, 'thirteen routes registered')
+assert.equal(routes.size, 14, 'fourteen routes registered')
 for (const [name, route] of routes) {
   assert.equal(route.auth, 'required', name + ' route must require DSH admission')
 }
 console.log('✓ 路由注册:', [...routes.keys()].join(', '))
-console.log('✓ 路由准入: 13 条路由均声明 auth=required')
+console.log('✓ 路由准入: 14 条路由均声明 auth=required')
 
 function call(name, { method = 'GET', url = '', body, headers = {}, remote = '127.0.0.1', raw = false } = {}) {
   const req = {
@@ -319,6 +321,59 @@ assert.equal(aiOk.status, 200)
 assert.equal(aiOk.body.ok, true)
 assert.match(aiOk.body.analysis, /dsh-ops/)
 console.log('✓ ai-compare: 模型不可用降级与流式输出全验')
+
+// ---- ai-group ----
+mockLlmMode = 'off'
+const aigOff = await call('ai-group', { method: 'POST', body: { mode: 'all', pkgs: ['dsh-ops'] } })
+assert.equal(aigOff.status, 200)
+assert.equal(aigOff.body.ok, false)
+assert.equal(aigOff.body.unavailable, true)
+
+// 纯函数清洗校验：去代码块、过滤幻觉包名、跨组去重、遗漏包兜底
+const parsedAig = mod.parseAiGroups(
+  '```json\n{"groups":[{"name":"运维工具","packages":["dsh-ops","fake-pkg"]},{"name":"重复组","packages":["dsh-ops"]}]}\n```',
+  ['dsh-ops', 'missed-pkg'],
+)
+assert.deepEqual(parsedAig, [
+  { name: '运维工具', packages: ['dsh-ops'] },
+  { name: '其他插件', packages: ['missed-pkg'] },
+])
+
+// ungrouped 模式：已有分组内全部占满时直接提示而不调用 LLM；存在未分组时合并新分组且保留已有组
+await call('groups', { method: 'POST', body: { groups: [{ name: '常用', packages: ['dsh-ops'] }] } })
+mockLlmMode = 'aiGroup'
+const aigEmpty = await call('ai-group', { method: 'POST', body: { mode: 'ungrouped', pkgs: ['dsh-ops'] } })
+assert.equal(aigEmpty.status, 200)
+assert.equal(aigEmpty.body.ok, false)
+assert.equal(aigEmpty.body.empty, true)
+
+mockAiGroupText = '```json\n{"groups":[{"name":"常用","packages":["dsh-free-search"]},{"name":"文档解析","packages":["dsh-mineru","ghost-pkg"]}]}\n```'
+const aigMerge = await call('ai-group', {
+  method: 'POST',
+  body: { mode: 'ungrouped', pkgs: ['dsh-ops', 'dsh-free-search', 'dsh-mineru'] },
+})
+assert.equal(aigMerge.status, 200)
+assert.equal(aigMerge.body.ok, true)
+assert.equal(aigMerge.body.analyzedCount, 2)
+assert.deepEqual(aigMerge.body.aiGroups, [
+  { name: '常用', packages: ['dsh-free-search'] },
+  { name: '文档解析', packages: ['dsh-mineru'] },
+])
+assert.deepEqual(aigMerge.body.groups, [
+  { name: '常用', packages: ['dsh-ops', 'dsh-free-search'] },
+  { name: '文档解析', packages: ['dsh-mineru'] },
+])
+
+// all 模式：彻底替换现有全部自定义分组，不留旧分组残留
+await call('groups', { method: 'POST', body: { groups: [{ name: '秘密分组', packages: ['hidden-pkg'] }, { name: '常用', packages: ['dsh-ops'] }] } })
+mockAiGroupText = '{"groups":[{"name":"核心效率","packages":["dsh-ops"]}]}'
+const aigAll = await call('ai-group', { method: 'POST', body: { mode: 'all', pkgs: ['dsh-ops'] } })
+assert.equal(aigAll.status, 200)
+assert.equal(aigAll.body.ok, true)
+assert.deepEqual(aigAll.body.groups, [
+  { name: '核心效率', packages: ['dsh-ops'] },
+])
+console.log('✓ ai-group: 不可用降级、防幻觉/去重/兜底与增量保留/全量替换全验')
 
 // ---- logs 路由、滚动上限、配置异常记录 ----
 const logsAll = await call('logs')
