@@ -21,13 +21,14 @@
 - **单击列头**：只显示该 Profile 中有装或可用的插件（加上当前搜索/★过滤）；列头蓝色描边，再点一次或点工具栏的列筛选 chip 取消。
 - **多选**：按住 `Ctrl`（macOS 为 `Cmd`）或 `Shift` 点击另一个列头，切换该列选中状态。选择 1 列只做单列过滤；选择 2 列及以上时，工具栏的 chip 显示「仅看 ProfileA + ProfileB」。
 - **只看所选差异**：选中至少 2 列时出现该按钮。开启后仅保留在所选列之间「至少一列有装/启用、各列状态不完全相同」的插件，并优先显示差异行后按原分组顺序排列；按钮带数字，蓝色表示已开启；取消所有列或降至 1 列会自动关闭。非选中列仍然显示为参照，不参与差异判断与筛选。
-- 搜索、★ 好用与列筛选可叠加；Esc 清空搜索。
+- 搜索（支持包名/简介/备注）、★ 好用 / 有备注与列筛选可叠加；Esc 清空搜索。
 
 官方自带包（`@deepseek-ai/*`）默认隐藏，不计入计数和差异筛选；可在「更多」里切换显示官方插件 / 显示已屏蔽。
 
 ## 全局矩阵能做什么
 
-- **搜索与筛选**：按插件名/用途过滤；「全部」「★ 好用」两个计数筛选器；列头筛选/差异过滤见上。
+- **搜索与筛选**：按插件名/用途/个人备注过滤；「全部」「★ 好用」「有备注」（存在备注时显示）计数筛选器；列头筛选/差异过滤见上。
+- **插件全局备注**：每个插件一条全局备注，在包名下方独立一行以小标签显示（保留官方简介）。点击标签、包名旁 hover 图标、行尾「⋯ → 编辑/添加备注…」或详情抽屉均可编辑（最多 1000 字，支持 `Ctrl/Cmd + Enter` 保存、留空或点「清空」移除）。
 - **启停与装入**：点状态格子即可启停；未安装需确认后装入。选中多个插件后可打开「AI 对比这 N 个」「同步到 Profile」「移入分组」。
 - **分组**：点「更多 → 新建分组」快速建组；拖动行首握柄把插件移入其他分组；组头可折叠，或对整组全选/取消全选。
 - **管理分组…**：点「更多 → 管理分组…」打开管理弹窗，可内联重命名（铅笔）与删除（×）。新建分组可直接输入名字；删除含有插件的分组需确认，只从 `groups` 配置移除该组，不卸载任何插件，组内插件回到「未分组」。弹窗底部或「更多 → AI 智能分组…」可打开 AI 智能分组。
@@ -42,7 +43,7 @@
 
 ## 安装、卸载与长任务
 
-- **桌面 profile 走 pnpm**：目标 profile 名称为 `desktop`（不区分大小写）时，装入直接在本机执行 `pnpm add <spec>`，卸载执行 `pnpm remove <pkg>`，绕开 DSH CLI 对桌面 profile 的独占校验。装入后，如果该包声明了 `dsh.bundle`，会自动挂载到 profile 的 `bundles`。其他 profile 仍调用 `dsh plugin --profile <名> add|remove <包>`。
+- **统一走 pnpm 与 workspace 守护**：装入与卸载在所有 Profile 下统一于目标目录直接执行 `pnpm add <spec>` / `pnpm remove <pkg>`，绕开旧版全局 `dsh` CLI 的独占校验与误判；装入前自动补齐/修复 `pnpm-workspace.yaml`（`packages: [.]`、`nodeLinker: hoisted`、`autoInstallPeers: false`），避免 pnpm 11 默认去 npm 补装内置 `@deepseek-ai/*` peer。如果该包声明了 `dsh.bundle`，会自动挂载到 `bundles`；遇到已落盘的 `ERR_PNPM_IGNORED_BUILDS` 会核对后按警告记为已装入。
 - **彻底卸载**：先在所有目标 profile 停用，再移除依赖与 `node_modules` 中的包目录，并清理空的 `@scope` 目录。只在 `bundles`/`node_modules` 里、不在 `dependencies` 的残留包也能直接清理。若某包在所有 profile 都不再使用，会清理它的收藏、屏蔽和分组条目。
 - **长任务进度**：批量装入、卸载、同步及 Profile 闲置包清理逐项串行执行；右下角运行胶囊显示当前动作、目标、`(步骤/总数)` 与已耗时。存在运行中任务时，会禁用冲突按钮并在单元格显示旋转的「处理中…」，避免重复操作。
 - **停止后续**：多步任务可点「停止后续」。插件会等当前子进程安全结束（不中断正在落盘的步骤），然后跳过剩余步骤；提示会汇总已完成、跳过和失败的数量，并写入日志。停止过程中按钮显示「正在收尾…」。
@@ -59,8 +60,8 @@
 
 ## 详情抽屉、AI 对比与 AI 智能分组
 
-- **读介绍**：点击插件名称（或「⋯ → 查看插件介绍」）打开右侧抽屉。内容来自该包在本机的 README / 元数据，自动清洗掉远程徽章，只加载包内本地图片；同时列出能力声明与各 Profile 的搭配状态。标题旁显示 GitHub 图标外链（有仓库地址时），可在抽屉里填写个人备注、标好用。
-- **AI 对比**：矩阵里勾选 1–12 个插件（可跨分组），点「AI 对比」。抽屉中先展示已选插件，可移除或继续添加；分析侧重有「去重精简」「编程研发」「轻量低载」。后端会收集所选插件的本地摘要并调用宿主默认模型，以流式方式返回对比建议。若模型未配置或调用失败会提示错误并记录日志。
+- **读介绍**：点击插件名称（或「⋯ → 查看插件介绍」）打开右侧抽屉。内容来自该包在本机的 README / 元数据，自动清洗掉远程徽章，只加载包内本地图片；同时列出能力声明与各 Profile 的搭配状态。标题旁显示 GitHub 图标外链（有仓库地址时），可在抽屉里填写多行个人备注、标好用。
+- **AI 对比**：矩阵里勾选 1–12 个插件（可跨分组），点「AI 对比」。抽屉中先展示已选插件，可移除或继续添加；分析侧重有「去重精简」「编程研发」「轻量低载」。后端会收集所选插件的本地摘要与用户备注并调用宿主默认模型，以流式方式返回对比建议。若模型未配置或调用失败会提示错误并记录日志。
 - **AI 智能分组**：后端路由 `POST /api/dsh-cross-profile/ai-group` 接收 `mode`（`ungrouped` 或 `all`）、可选 `hint`（≤120 字）与可选包列表；未指定包列表时只纳入非官方且未屏蔽的可见插件。后端把每个包的名称、标题、简介、能力与备注交给默认模型，解析并校验其返回的分组方案，以 JSON 返回模型名、分析数量与建议方案。该接口只做建议与校验，不写配置；真正保存由客户端在你点「应用分组」后调用已有的 `groups` 路由完成。结果先预览、可改名/移除组，是避免模型误分组的保护步骤。
 
 ## Profile 管理（仪表盘）
@@ -80,13 +81,13 @@
 
 - **+ 新建 / 克隆**：选择「官方基础模板」新建干净 Profile，或选择已有 Profile 克隆其依赖、bundles 和 `dsh` 附加配置（不含凭据文件）；可填写用途备注（最多 60 字）。
 - **导出 JSON**：点击后生成 `dsh-cross-profile-snapshot` v1 JSON：`{ format, version: 1, name, label, bundles, dependencies }`。优先写入剪贴板（toast 提示成功）；剪贴板不可用或写入失败时弹出只读文本框，可全选手动复制。
-- **从搭配快照 JSON 导入…**：在新建/克隆弹窗中粘贴 JSON，客户端解析后把原 `bundles`、`dependencies` 带入提交；后端只接受已有 Profile 之外的新名称。`bundles` 必须为合法包名数组，自动去重并强制补回 `@deepseek-ai/dsh-base`、`@deepseek-ai/dsh-web-app`；`dependencies` 必须为对象，键与版本/来源字符串校验非法字符。若快照带备注且未填备注可沿用。创建新 Profile manifest 后，如含依赖会执行 `dsh plugin --profile <新名> install`；安装失败会汇报警告，Profile 仍保留以便排查，不会回滚或覆盖其他 Profile。
+- **从搭配快照 JSON 导入…**：在新建/克隆弹窗中粘贴 JSON，客户端解析后把原 `bundles`、`dependencies` 带入提交；后端只接受已有 Profile 之外的新名称。`bundles` 必须为合法包名数组，自动去重并强制补回 `@deepseek-ai/dsh-base`、`@deepseek-ai/dsh-web-app`；`dependencies` 必须为对象，键与版本/来源字符串校验非法字符。若快照带备注且未填备注可沿用。创建新 Profile manifest 与标准 `pnpm-workspace.yaml` 后，如含依赖会执行 `pnpm install`；安装失败会汇报警告，Profile 仍保留以便排查，不会回滚或覆盖其他 Profile。
 
 ## 它改的是哪些文件
 
 - 挂载/停用改目标 profile 的 `package.json` 中 `dsh.profile.bundles`。
-- 装入/卸载：`desktop` 直接走 pnpm；其余走 `dsh plugin add|remove`。彻底卸载会清理对应 profile 的 `node_modules/<包>` 和空的 `@scope` 目录。
-- 导入快照只创建新 Profile 目录与 `package.json`，再在新 Profile 下运行 `dsh plugin install`；不会写入源 Profile 或已有 Profile。
+- 装入/卸载：所有 Profile 统一直接走 `pnpm add|remove` 并自动维护 `pnpm-workspace.yaml`。彻底卸载会清理对应 profile 的 `node_modules/<包>` 和空的 `@scope` 目录。
+- 导入快照只创建新 Profile 目录、`package.json` 与 `pnpm-workspace.yaml`，再在新 Profile 下运行 `pnpm install`；不会写入源 Profile 或已有 Profile。
 - **原子写入与备份**：插件配置和目标 profile 的 `package.json` 都先写 `*.tmp` 再 rename 替换；每次写入 `package.json` 前把上一版复制为同目录的 `package.json.bak`（下一次写入覆盖为更新的上一版，不是多版本备份）。
 - **不碰** `cordis.patch.yml`；停用/切回未挂载不会删除 `node_modules`。
 - 用户配置（favorites、groups、hidden、notes、profileLabels）保存在 `<DSH_HOME>/cross-profile.json`；旧 `<DSH_HOME>/cross-profile-notes.json` 在首次读取时自动迁移。
@@ -103,13 +104,13 @@
 
 不要为了消除静态 WARN 删除这些真实声明。官方包目录默认按 `APPDATA/npm/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai` 推断；也可用 `DSH_OFFICIAL_NODE_MODULES` 覆盖（测试用它隔离真实环境）。
 
-日志与诊断数据只在本机：插件不会上传日志，也不会把 profile 数据发给第三方。AI 对比时只把所选插件的说明交给 DSH 配置的默认模型服务；AI 智能分组会发送可见插件（或请求指定的包）的名称、标题、简介、能力与备注，不会发送 profile 文件或日志。只有点击「复制诊断信息」才会写入剪贴板，「清空日志」会清空 `<DSH_HOME>/cross-profile.log.jsonl`。只有点击「导出 JSON」或复制诊断时才会写剪贴板：快照含 `bundles`、`dependencies` 来源串与备注，本地 `link:` 依赖可能带本机路径，分享前请审查。
+日志与诊断数据只在本机：插件不会上传日志，也不会把 profile 数据发给第三方。AI 对比时把所选插件的说明与用户备注交给 DSH 配置的默认模型服务；AI 智能分组会发送可见插件（或请求指定的包）的名称、标题、简介、能力与备注，不会发送 profile 文件或日志。只有点击「复制诊断信息」才会写入剪贴板，「清空日志」会清空 `<DSH_HOME>/cross-profile.log.jsonl`。只有点击「导出 JSON」或复制诊断时才会写剪贴板：快照含 `bundles`、`dependencies` 来源串与备注，本地 `link:` 依赖可能带本机路径，分享前请审查。
 
 ## 必须知道的限制
 
 - **重启才生效**：改动落在磁盘上的 manifest，运行中的 profile 读的是启动快照；如果它正在运行，退出时可能把内存里的旧 manifest 写回覆盖你的改动。建议先关闭目标 profile 再调整。
 - **停用 ≠ 删除**：切到未挂载只从 bundles 移除；要释放磁盘或移除依赖，用行尾「卸载」或 CLI `dsh plugin --profile <名> remove <包>`。
-- **装入依赖环境**：未安装插件补齐需要 `dsh`（或 `desktop` 的 `pnpm`）在 PATH、pnpm 与 npm registry 可达；失败会如实报告并记入日志，不会假装成功。
+- **装入依赖环境**：未安装插件补齐需要 `pnpm` 在 PATH 且 npm registry 可达；失败会如实报告并记入日志，不会假装成功。
 - **停止不强制终止当前步骤**：点「停止后续」只会在当前子进程返回后跳过余下步骤；正在执行的 `pnpm`/`dsh` 不会被 kill。
 - **快照不是可信配置**：导入快照会按其中依赖来源运行 `dsh plugin install`（可能下载并执行第三方包）；只导入你自己导出或信任的 JSON，并先检查包名/来源。快照只包含搭配清单，不含插件代码、聊天记录或密钥文件。
 - **基础包保护**：`@deepseek-ai/dsh-base`、`@deepseek-ai/dsh-web-app`、`@deepseek-ai/dsh-headless` 拒绝卸载。

@@ -50,6 +50,7 @@ process.env.DSH_OFFICIAL_NODE_MODULES = official
 
 let mockLlmMode = 'off' // 'off' | 'ok' | 'aiGroup'
 let mockAiGroupText = ''
+let mockIgnoredBuilds = false
 const ranLines = []
 async function mockRun(line, cwd) {
   ranLines.push({ line, cwd })
@@ -70,9 +71,10 @@ async function mockRun(line, cwd) {
     const nm = join(cwd, 'node_modules', ...pkg.split('/'))
     mkdirSync(nm, { recursive: true })
     writeFileSync(join(nm, 'package.json'), JSON.stringify({ name: pkg, version: '1.0.0', dsh: { bundle: true } }))
+    if (mockIgnoredBuilds) return { ok: false, message: '装入失败: 3', detail: 'Progress: added 150\n[ERR_PNPM_IGNORED_BUILDS] Ignored build scripts: @google/genai@1.0.0' }
     return { ok: true, message: 'added ' + pkg, detail: 'added ' + pkg }
   }
-  if (/^dsh plugin --profile \S+ install$/.test(line)) {
+  if (/^pnpm install$/.test(line)) {
     return { ok: true, message: 'installed', detail: 'installed' }
   }
   return { ok: false, message: 'unexpected cmd: ' + line, detail: line }
@@ -226,6 +228,15 @@ assert.equal(deskFill.status, 200)
 assert.equal(deskFill.body.ok, true, 'desktop 装入应通过 pnpm add 成功')
 assert.equal(ranLines[1].line, 'pnpm add "dsh-free-search"')
 assert.ok(JSON.parse(readFileSync(join(desktopDir, 'package.json'), 'utf8')).dsh.profile.bundles.includes('dsh-free-search'))
+
+// pnpm 因未授权构建脚本返回 ERR_PNPM_IGNORED_BUILDS，但依赖与目录已写入：应判成功并同步 bundles
+mockIgnoredBuilds = true
+const ignoredFill = await call('fill', { method: 'POST', body: { pkg: 'dsh-ignored-build', profiles: ['gamma'] } })
+mockIgnoredBuilds = false
+assert.equal(ignoredFill.status, 200)
+assert.equal(ignoredFill.body.ok, true, 'ERR_PNPM_IGNORED_BUILDS 但已装入时不应报失败')
+assert.equal(ignoredFill.body.results[0].warning, 'ERR_PNPM_IGNORED_BUILDS')
+assert.ok(JSON.parse(readFileSync(join(home, 'profiles', 'gamma', 'package.json'), 'utf8')).dsh.profile.bundles.includes('dsh-ignored-build'), 'CLI 中途失败时仍应同步 bundles')
 console.log('✓ fill & uninstall: 保护基础包与不存在 profile 处理')
 
 // ---- detail 本地直读 ----
@@ -272,6 +283,9 @@ assert.equal(prCreate.status, 200)
 assert.equal(prCreate.body.ok, true)
 assert.ok(existsSync(join(home, 'profiles', 'temp-prof', 'package.json')))
 assert.equal(prCreate.body.state.profileLabels['temp-prof'], '临时场景')
+const tempWs = readFileSync(join(home, 'profiles', 'temp-prof', 'pnpm-workspace.yaml'), 'utf8')
+assert.match(tempWs, /autoInstallPeers: false/, '新建 Profile 应写入标准 workspace 配置（禁用 autoInstallPeers）')
+assert.match(tempWs, /nodeLinker: hoisted/)
 
 const prRename = await call('profile', { method: 'POST', body: { action: 'rename', name: 'temp-prof', label: '改名后' } })
 assert.equal(prRename.body.state.profileLabels['temp-prof'], '改名后')

@@ -155,6 +155,10 @@ assert.ok(!rendered.includes('"type":"checkbox"'), '不应渲染丑陋的原生 
 assert.ok(!rendered.includes('检查更新'), '不应包含版本更新管理入口')
 assert.ok(rendered.includes('dshmarket'), '插件包名已渲染')
 assert.ok(rendered.includes('办公主力'), 'Profile 用途备注已渲染')
+assert.ok(rendered.includes('cxpPkgNoteTag') && rendered.includes('好用'), '插件备注小标签在矩阵中渲染')
+assert.ok(rendered.includes('Plugin market'), '保留插件官方简介')
+assert.ok(rendered.includes('cxpNoteAct'), '矩阵行内包含快速编辑备注图标')
+assert.ok(rendered.includes('有备注') || rendered.includes('Noted'), '存在备注时渲染有备注筛选胶囊')
 assert.ok(rendered.includes('cxpVchk'), '自定义矢量选框已渲染')
 assert.ok(rendered.includes('cxpPHeadBtn'), 'Profile 列头可点击筛选')
 assert.ok(!rendered.includes('同时启用多个'), '已移除橙色点及后方小字提示')
@@ -162,6 +166,8 @@ assert.ok(!rendered.includes('cxpDotWarn'), '已移除橙色告警圆点')
 assert.ok(rendered.includes('cxpGrpArrow'), '已更新分组头样式')
 assert.ok(!rendered.includes('有差异'), '平时矩阵不显示无用的全局有差异胶囊')
 assert.ok(!rendered.includes('cxpColDim') && !rendered.includes('cxpRowDim'), '矩阵不再整列/整行变灰')
+assert.ok(rendered.includes('管理分组'), '首页主按钮已改为管理分组')
+assert.ok(!rendered.includes('+ 安装插件'), '安装插件入口已折叠进更多菜单')
 
 // ---- 方案一：列头筛选行 + 多选浮出「只看所选差异」 ----
 const colData = {
@@ -227,6 +233,19 @@ assert.ok(!moveTree.includes('undefined'), '移入分组弹窗不含 undefined')
 assert.ok(moveTree.includes('重命名分组 常用工具'), '移入分组弹窗包含重命名按钮')
 assert.ok(moveTree.includes('删除分组 常用工具'), '移入分组弹窗包含删除按钮')
 assert.ok(moveTree.includes('+ 新建'), '移入分组弹窗包含内联新建')
+
+const mManage = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: readyData, error: '' },
+    17: { kind: 'move', pkgs: [], target: '' },
+  },
+}) : {}))
+const manageTree = JSON.stringify(mManage.App())
+assert.ok(!manageTree.includes('undefined'), '管理分组弹窗不含 undefined')
+assert.ok(manageTree.includes('管理插件分组'), '管理模式渲染管理插件分组弹窗')
+assert.ok(manageTree.includes('AI 智能分组'), '管理分组弹窗保留 AI 智能分组按钮')
+assert.ok(manageTree.includes('+ 新建'), '管理分组弹窗支持内联新建')
+assert.ok(manageTree.includes('关闭'), '管理分组弹窗提供关闭按钮')
 
 const mdOut = JSON.stringify(mod.renderMarkdown('<p align="center"><a href="README.en.md">English</a></p>\n| 功能 | 说明 |\n| --- | --- |\n| A | B |', true))
 assert.ok(!mdOut.includes('<p'), 'renderMarkdown 不泄露裸 HTML 标签')
@@ -310,7 +329,7 @@ console.log('✓ ErrorBoundary & diagnostics: 异常兜底、上报日志与诊�
 
 // ---- RunningCapsule 运行中提示冒烟 ----
 const capTree = JSON.stringify(m.RunningCapsule({
-  task: { label: '正在同步 dshmarket', step: 2, total: 4, sub: 'Study（装入并启用）', cancellable: true, stopping: false },
+  task: { label: '正在同步 dshmarket', step: 2, total: 4, queued: 3, sub: 'Study（装入并启用）', cancellable: true, stopping: false },
   elapsedSec: 7,
   onStop: () => {},
 }))
@@ -318,8 +337,69 @@ assert.ok(!capTree.includes('undefined'), 'RunningCapsule 不含 undefined')
 assert.ok(capTree.includes('cxpSpin'), 'RunningCapsule 包含旋转指示器')
 assert.ok(capTree.includes('(2/4)'), 'RunningCapsule 显示步数进度')
 assert.ok(capTree.includes('7s'), 'RunningCapsule 显示耗时')
+assert.ok(capTree.includes('队列 +3'), 'RunningCapsule 显示排队数量')
 assert.ok(capTree.includes('停止后续') || capTree.includes('Stop next'), 'RunningCapsule 包含停止后续按钮')
 console.log('✓ RunningCapsule: 运行中提示、进度、耗时与停止后续按钮全验')
+
+// ---- 批量排队安装：状态化 hook 桩，验证第一个直接执行、其余排队并按序完成 ----
+const hookStore = []
+let hookIdx = 0
+const liveReact = {
+  createElement: (type, props, ...children) => {
+    if (typeof type === 'function') {
+      const p = { ...(props || {}) }
+      if (children.length > 0) p.children = children.length === 1 ? children[0] : children
+      return type(p)
+    }
+    return [type, props, ...children]
+  },
+  useCallback: (fn) => { hookIdx += 1; return fn },
+  useEffect: () => { hookIdx += 1 },
+  useMemo: (fn) => { hookIdx += 1; return fn() },
+  useRef: (init) => {
+    const i = hookIdx++
+    if (hookStore[i] === undefined) hookStore[i] = { current: init }
+    return hookStore[i]
+  },
+  useState: (init) => {
+    const i = hookIdx++
+    if (hookStore[i] === undefined) hookStore[i] = { v: typeof init === 'function' ? init() : init }
+    return [hookStore[i].v, (updater) => { hookStore[i].v = typeof updater === 'function' ? updater(hookStore[i].v) : updater }]
+  },
+}
+const mLive = capturedFactory((name) => (name === 'react' ? liveReact : {}))
+hookStore[0] = { v: { status: 'ready', data: readyData, error: '' } }
+hookStore[16] = { v: { kind: 'installNew', pkg: 'dsh-a, dsh-b', group: '', targets: new Set(['work']) } }
+const renderLive = () => { hookIdx = 0; return mLive.App() }
+function findBtn(node, text) {
+  if (!Array.isArray(node)) return null
+  const [type, props, ...children] = node
+  if (type === 'button' && props && typeof props.onClick === 'function') {
+    if (children.filter((c) => typeof c === 'string').join('') === text) return props
+  }
+  for (const c of children) {
+    const found = findBtn(c, text)
+    if (found) return found
+  }
+  return null
+}
+const fillReqs = []
+globalThis.fetch = async (url, init) => {
+  if (String(url).endsWith('/fill')) fillReqs.push(JSON.parse(init.body))
+  return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, results: [{ ok: true }], state: readyData }) }
+}
+const liveTree = renderLive()
+const installBtn = findBtn(liveTree, '安装并启用（2 个）')
+assert.ok(installBtn, '批量安装弹窗按包数量显示按钮文案')
+const clickPromise = installBtn.onClick()
+assert.ok(String(hookStore[17].v).includes('已加入队列：dsh-b'), '运行中再次安装会入队并提示')
+assert.equal(hookStore[19].v && hookStore[19].v.queued, 1, 'Running 任务显示排队数 1')
+await clickPromise
+await new Promise((r) => setTimeout(r, 20))
+assert.deepEqual(fillReqs.map((r) => r.pkg), ['dsh-a', 'dsh-b'], '队列按提交顺序依次安装两个包')
+assert.equal(hookStore[19].v, null, '队列跑完后运行态清空')
+assert.equal(hookStore[17].v, '已装入 dsh-b', '最后一个包完成后提示')
+console.log('✓ 批量排队安装: 多包解析、入队提示、顺序执行全验')
 
 // ---- AI 智能分组：顶部入口、预览弹窗与合并纯函数 ----
 const mTopMenu = capturedFactory((name) => (name === 'react' ? makeReact({
@@ -330,6 +410,11 @@ const mTopMenu = capturedFactory((name) => (name === 'react' ? makeReact({
 }) : {}))
 const topMenuTree = JSON.stringify(mTopMenu.App())
 assert.ok(topMenuTree.includes('AI 智能分组') || topMenuTree.includes('AI Smart Group'), '更多菜单包含 AI 智能分组入口')
+assert.ok(topMenuTree.includes('+ 安装插件') || topMenuTree.includes('+ Install'), '更多折叠菜单包含安装插件入口')
+assert.ok(topMenuTree.includes('管理分组') || topMenuTree.includes('Manage groups'), '顶栏主按钮渲染管理分组')
+assert.ok(!topMenuTree.includes('+ 新建分组') && !topMenuTree.includes('+ New group'), '更多菜单不再重复新建分组入口')
+assert.ok(!topMenuTree.includes('管理分组…'), '更多菜单不再重复管理分组入口')
+console.log('✓ 顶栏主按钮: 管理分组打开管理弹窗 + 安装插件移入更多折叠菜单')
 
 const mAiGroup = capturedFactory((name) => (name === 'react' ? makeReact({
   __overrides: {
@@ -382,3 +467,54 @@ assert.deepEqual(
   'mergePreviewGroups 全量模式不保留旧分组残留',
 )
 console.log('✓ AI 智能分组: 入口、预览弹窗渲染与合并逻辑全验')
+
+// ---- 插件备注：搜索命中备注、有备注筛选、右键菜单与编辑弹窗保存 ----
+const mNoteSearch = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: colData, error: '' },
+    4: '好用',
+  },
+}) : {}))
+const noteSearchTree = JSON.stringify(mNoteSearch.App())
+assert.ok(noteSearchTree.includes('dshmarket'), '搜索框输入备注关键词可命中对应插件')
+assert.ok(!noteSearchTree.includes('same-pkg'), '搜索备注关键词时过滤掉不匹配插件')
+
+const mNoteScope = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: colData, error: '' },
+    5: 'note',
+  },
+}) : {}))
+const noteScopeTree = JSON.stringify(mNoteScope.App())
+assert.ok(noteScopeTree.includes('dshmarket'), '有备注筛选保留带备注插件')
+assert.ok(!noteScopeTree.includes('same-pkg'), '有备注筛选过滤掉无备注插件')
+
+const mRowMenu = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: readyData, error: '' },
+    10: { pkg: 'dshmarket', secId: '常用工具', style: {} },
+  },
+}) : {}))
+const rowMenuTree = JSON.stringify(mRowMenu.App())
+assert.ok(rowMenuTree.includes('编辑备注') || rowMenuTree.includes('Edit note'), '行操作菜单包含编辑备注入口')
+
+const noteReqs = []
+globalThis.fetch = async (url, init) => {
+  if (String(url).endsWith('/note')) noteReqs.push(JSON.parse(init.body))
+  return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, notes: { dshmarket: '主力常用工具' } }) }
+}
+const mNoteModal = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: readyData, error: '' },
+    17: { kind: 'editNote', pkg: 'dshmarket', text: '主力常用工具' },
+  },
+}) : {}))
+const noteModalTree = mNoteModal.App()
+const noteModalJson = JSON.stringify(noteModalTree)
+assert.ok(!noteModalJson.includes('undefined'), '编辑插件备注弹窗不含 undefined')
+assert.ok(noteModalJson.includes('编辑插件备注') && noteModalJson.includes('6 / 1000'), '编辑插件备注弹窗渲染标题与字数统计')
+const saveNoteBtn = findBtn(noteModalTree, '保存') || findBtn(noteModalTree, 'Save')
+assert.ok(saveNoteBtn, '编辑插件备注弹窗存在保存按钮')
+await saveNoteBtn.onClick()
+assert.deepEqual(noteReqs, [{ pkg: 'dshmarket', text: '主力常用工具' }], '点击保存调用 note 接口写入全局插件备注')
+console.log('✓ 插件备注: 矩阵标签展示、备注搜索、有备注筛选、菜单入口与弹窗保存全验')

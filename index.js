@@ -61,7 +61,6 @@ const manifestPath = (n) => join(profileDir(n), 'package.json')
 const configPath = () => join(dshHome(), 'cross-profile.json')
 const legacyNotesPath = () => join(dshHome(), 'cross-profile-notes.json')
 const logPath = () => join(dshHome(), 'cross-profile.log.jsonl')
-const isDesktopProfile = (n) => typeof n === 'string' && n.trim().toLowerCase() === 'desktop'
 const runningProfileName = () => {
   const env = (process.env.DSH_PROFILE || '').trim()
   if (env) return env
@@ -685,6 +684,32 @@ function backupManifest(n) {
   if (existsSync(src)) copyFileSync(src, src + '.bak')
 }
 
+// DSH profile 必须带这三项，否则 pnpm 11 默认 autoInstallPeers=true 会去 npm 补装运行时内置的
+// @deepseek-ai/* peer（如 dsh-client-ui-settings），在 npmmirror 上无匹配的非预发布版 → ERR_PNPM_NO_MATCHING_VERSION。
+const WORKSPACE_YAML = 'packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n'
+
+function ensureWorkspaceConfig(n) {
+  const file = join(profileDir(n), 'pnpm-workspace.yaml')
+  let existing = ''
+  try { existing = existsSync(file) ? readFileSync(file, 'utf8') : '' } catch { existing = '' }
+  const intact = existing.includes('packages') && existing.includes('nodeLinker') && existing.includes('autoInstallPeers')
+  if (!intact) {
+    try {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, WORKSPACE_YAML, 'utf8')
+    } catch (error) {
+      appendLog({
+        level: 'warn',
+        action: 'config',
+        target: file,
+        ok: false,
+        summary: '写入 pnpm-workspace.yaml 失败: ' + n,
+        detail: String(error && error.message ? error.message : error),
+      })
+    }
+  }
+}
+
 function cleanupPkgNodeModules(n, pkg) {
   try {
     const nmRoot = join(profileDir(n), 'node_modules')
@@ -825,6 +850,7 @@ async function callDefaultLlm(ctx, system, userText, maxTokens = 1600) {
 
 async function runAiCompare(ctx, pkgs, focus) {
   const snap = listProfiles()
+  const notes = (readConfig().notes) || {}
   const details = pkgs.map((pkg) => {
     const d = detailOf(pkg)
     const states = (snap.profiles || []).map((pr) => {
@@ -832,9 +858,11 @@ async function runAiCompare(ctx, pkgs, focus) {
       const installed = Boolean(pr.installed?.[pkg] || (pr.deps && pkg in pr.deps))
       return `${pr.name}:${mounted ? '已启用' : installed ? '已停用' : '未安装'}`
     })
+    const note = typeof notes[pkg] === 'string' ? notes[pkg].trim().slice(0, 200) : ''
     return {
       pkg,
       description: d.description,
+      ...(note ? { note } : {}),
       capabilities: d.capabilities,
       readme: d.readme.slice(0, 1200),
       profileStates: states,
@@ -849,7 +877,7 @@ async function runAiCompare(ctx, pkgs, focus) {
 
   const system = [
     '你是 DeepSeek Harness (DSH) 插件选型顾问。',
-    '根据提供的插件本地说明、声明能力以及各 Profile 的当前启用状态，用简洁中文给出对比结论：',
+    '根据提供的插件本地说明、用户备注、声明能力以及各 Profile 的当前启用状态，用简洁中文给出对比结论：',
     '1. 核心定位与主要差异（一两句话讲清每个插件适合什么）',
     '2. 是否存在功能重叠或冗余',
     '3. 针对当前各个 Profile 的保留/停用建议（' + focusHint + '）。',
@@ -1268,26 +1296,39 @@ function makeRoutes(ctx, opts) {
             continue
           }
           let outcome
-          if (isDesktopProfile(profile)) {
-            // desktop 受 dsh CLI 独占校验拦截，直接在其目录执行 pnpm add 并同步 bundles
-            backupManifest(profile)
-            outcome = await execLine('pnpm add "' + spec + '"', profileDir(profile), 180000)
-            if (outcome.ok) {
-              const pkgJson = readJsonSafe(join(profileDir(profile), 'node_modules', ...pkg.split('/'), 'package.json'))
-              if (pkgJson && pkgJson.dsh && pkgJson.dsh.bundle !== undefined) {
-                try { setMounted(profile, pkg, true) } catch { /* 忽略挂载同步失败 */ }
+          // 统一走 pnpm add + setMounted：避免 `dsh plugin add` 命中 PATH 上的旧全局 dsh CLI，
+          // 旧 CLI 按自身 0.2.2-rc.5 做 engines 兼容校验，会误拒 engines.dsh>=0.2.3 的插件。
+          ensureWorkspaceConfig(profile)
+          backupManifest(profile)
+          outcome = await execLine('pnpm add "' + spec + '"', profileDir(profile), 180000)
+          // pnpm 对未授权的构建脚本会返回 ERR_PNPM_IGNORED_BUILDS（非零退出），但依赖与目录其实已经装好。
+          // 这里核对 package.json + node_modules，确认真的装入后按成功处理并同步 bundles，避免误报失败。
+          if (!outcome.ok && /ERR_PNPM_IGNORED_BUILDS/.test(String(outcome.detail || '') + ' ' + String(outcome.message || ''))) {
+            const m = readManifest(profile)
+            const depOk = Boolean(m && m.dependencies && Object.prototype.hasOwnProperty.call(m.dependencies, pkg))
+            const pkgJsonOk = existsSync(join(profileDir(profile), 'node_modules', ...pkg.split('/'), 'package.json'))
+            if (depOk && pkgJsonOk) {
+              outcome = {
+                ok: true,
+                warning: 'ERR_PNPM_IGNORED_BUILDS',
+                message: '已装入 ' + spec + '（部分构建脚本被 pnpm 忽略）',
+                detail: outcome.detail || outcome.message,
               }
             }
-          } else {
-            outcome = await execLine('dsh plugin --profile ' + profile + ' add "' + spec + '"', profileDir(profile), 180000)
+          }
+          if (outcome.ok) {
+            const pkgJson = readJsonSafe(join(profileDir(profile), 'node_modules', ...pkg.split('/'), 'package.json'))
+            if (pkgJson && pkgJson.dsh && pkgJson.dsh.bundle !== undefined) {
+              try { setMounted(profile, pkg, true) } catch { /* 忽略挂载同步失败 */ }
+            }
           }
           appendLog({
-            level: outcome.ok ? 'info' : 'error',
+            level: outcome.warning ? 'warn' : (outcome.ok ? 'info' : 'error'),
             action: 'fill',
             target: profile + '/' + pkg,
             ok: outcome.ok,
             durationMs: Date.now() - t0,
-            summary: outcome.ok ? '已装入 ' + spec : '装入失败: ' + outcome.message,
+            summary: outcome.ok ? '已装入 ' + spec + (outcome.warning ? '（部分构建脚本被跳过）' : '') : '装入失败: ' + outcome.message,
             detail: outcome.detail || outcome.message,
           })
           results.push({ profile, ...outcome })
@@ -1344,12 +1385,8 @@ function makeRoutes(ctx, opts) {
           try { setMounted(profile, pkg, false) } catch { /* 若未在 bundles 则忽略 */ }
           let outcome
           if (hasDep) {
-            if (isDesktopProfile(profile)) {
-              backupManifest(profile)
-              outcome = await execLine('pnpm remove ' + pkg, profileDir(profile), 180000)
-            } else {
-              outcome = await execLine('dsh plugin --profile ' + profile + ' remove ' + pkg, profileDir(profile), 180000)
-            }
+            backupManifest(profile)
+            outcome = await execLine('pnpm remove ' + pkg, profileDir(profile), 180000)
             if (outcome.ok) cleanupPkgNodeModules(profile, pkg)
           } else {
             cleanupPkgNodeModules(profile, pkg)
@@ -1565,10 +1602,11 @@ function makeRoutes(ctx, opts) {
               dependencies: deps,
               dsh: { ...extraDsh, profile: { bundles } },
             }, { backup: false })
+            ensureWorkspaceConfig(target)
 
             let installOutcome = { ok: true, message: '', detail: '' }
             if (Object.keys(deps).length > 0) {
-              installOutcome = await execLine('dsh plugin --profile ' + target + ' install', profileDir(target), 180000)
+              installOutcome = await execLine('pnpm install', profileDir(target), 180000)
             }
             const label = typeof body.label === 'string' ? body.label.trim().slice(0, LABEL_MAX) : ''
             if (label) {
