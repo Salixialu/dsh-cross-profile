@@ -7,7 +7,7 @@
     {
       "name": "@local/dsh-cross-profile",
       "title": "@local/dsh-cross-profile",
-      "description": "Cross-profile plugin matrix for DeepSeek Harness: filter and compare profile columns, manage plugins and groups, get AI comparison and AI-powered group organization with preview, clean idle packages, export/import profile snapshots, and track long tasks with logs and diagnostics.",
+      "description": "Cross-profile plugin matrix for DeepSeek Harness: filter and compare profile columns, add global plugin notes with tag display and search/filter, manage plugins and groups, get AI comparison and AI-powered group organization with preview, clean idle packages, export/import profile snapshots, and track long tasks with logs and diagnostics.",
       "icon": "../assets/icon-180.png",
       "author": "Salixialu",
       "repository": {
@@ -25,12 +25,12 @@
       },
       "versions": [
         {
-          "version": "0.5.0",
-          "publishTimestamp": 1798375045,
+          "version": "0.6.0",
+          "publishTimestamp": 1798597800,
           "source": {
             "type": "git",
             "url": "https://github.com/Salixialu/dsh-cross-profile",
-            "commit": "e2a6289980089b00b2a299a75e32020ebb5ea8ff"
+            "commit": "893623246fac14fd44bacda8c77e3fd1d9dd0549"
           },
           "engines": {
             "dsh": ">=0.2.3"
