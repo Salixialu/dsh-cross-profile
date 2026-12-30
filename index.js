@@ -16,7 +16,7 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, extname, join, relative, resolve, sep } from 'node:path'
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { spawn } from 'node:child_process'
 
 export const name = 'cross-profile'
@@ -61,9 +61,31 @@ const manifestPath = (n) => join(profileDir(n), 'package.json')
 const configPath = () => join(dshHome(), 'cross-profile.json')
 const legacyNotesPath = () => join(dshHome(), 'cross-profile-notes.json')
 const logPath = () => join(dshHome(), 'cross-profile.log.jsonl')
-const runningProfileName = () => {
+let activeCtx = null
+function profileNameFromDir(dir) {
+  if (typeof dir !== 'string' || !dir.trim()) return ''
+  const root = resolve(profilesRoot())
+  const abs = resolve(dir.trim())
+  const rel = relative(root, abs)
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) return ''
+  const first = rel.split(/[\\/]/)[0]
+  return PROFILE_RE.test(first) ? first : ''
+}
+export const runningProfileName = (ctx = activeCtx) => {
+  // DSH NEXT 等宿主只在终端子进程注入 DSH_PROFILE，插件宿主进程自身通过 profileContext / argv 传递实际 profile
+  const pCtx = ctx && typeof ctx.get === 'function' ? ctx.get('profileContext') : null
+  const fromCtx = pCtx && typeof pCtx.name === 'string' ? pCtx.name.trim() : ''
+  if (fromCtx && PROFILE_RE.test(fromCtx)) return fromCtx
+  const fromCtxDir = pCtx ? profileNameFromDir(pCtx.dir) : ''
+  if (fromCtxDir) return fromCtxDir
   const env = (process.env.DSH_PROFILE || '').trim()
   if (env) return env
+  const fromEnvDir = profileNameFromDir(process.env.DSH_PROFILE_DIR)
+  if (fromEnvDir) return fromEnvDir
+  for (const arg of process.argv.slice(1)) {
+    const fromArg = profileNameFromDir(arg)
+    if (fromArg) return fromArg
+  }
   if (process.versions && process.versions.electron && existsSync(manifestPath('desktop'))) return 'desktop'
   return ''
 }
@@ -1044,7 +1066,7 @@ async function runAiGroup(ctx, targetPkgs, mode, hint) {
     return {
       ok: false,
       empty: true,
-      error: '当前可见插件均已在自定义分组中，可切换为「全量重新分组」。',
+      error: '当前已无未分组插件，可切换为「全量重新分组」。',
     }
   }
 
@@ -1820,6 +1842,7 @@ function makeRoutes(ctx, opts) {
 /* ------------------------------ 生命周期 ------------------------------ */
 
 export function apply(ctx, opts) {
+  activeCtx = ctx || null
   const routes = makeRoutes(ctx, opts)
   ctx.inject(['webServer'], (webCtx) => {
     webCtx.effect(() => {

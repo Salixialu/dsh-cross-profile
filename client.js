@@ -42,6 +42,10 @@ window.__ModuleLoader__.load({
         filterDiff: '有差异',
         hintBar: '勾选多插件可 AI 对比 · 拖动可换分组',
         pluginCol: '插件',
+        collapseAll: '全部折叠',
+        expandAll: '全部展开',
+        collapseAllGroups: '折叠当前全部组',
+        expandAllGroups: '展开当前全部组',
         loading: '读取 profile…',
         retry: '重试',
         noProfiles: '没找到任何 profile 目录。',
@@ -55,10 +59,10 @@ window.__ModuleLoader__.load({
         gOffice: '文档与阅读',
         gUi: '界面与布局',
         gPlugin: '效率与工具',
-        on: '已启用',
-        off: '已停用',
+        on: '启用',
+        off: '停用',
         none: '—',
-        mountHover: '+ 装入',
+        mountHover: '装入',
         sync: '同步',
         viewDetail: '查看插件介绍',
         editNote: '编辑备注…',
@@ -67,18 +71,18 @@ window.__ModuleLoader__.load({
         noteCleared: '已清除备注',
         clearNote: '清空',
         notePlaceholder: '记录使用心得、适用场景或注意事项（留空即清除）…',
-        syncToProfiles: '同步到多个 Profile…',
+        syncToProfiles: '同步启用到 Profile…',
         moveToGroup: '移至其他分组…',
         hidePkg: '屏蔽该插件',
         unhidePkg: '取消屏蔽',
         uninstallPkg: '彻底卸载（删包）…',
-        footHint: '点击插件名称在 DSH 内读介绍；绿点为当前运行 Profile，调整后需重启生效。',
-        hiddenNote: '已隐藏官方插件',
+        footHint: '修改当前运行 Profile 后需重启生效',
+        hiddenNote: '已隐藏官方',
         toastOk: '已完成',
         failed: '失败',
         selectedCount: (n) => '已选 ' + n,
         aiCompareN: (n) => (n >= 2 ? 'AI 对比这 ' + n + ' 个' : 'AI 分析已选'),
-        batchSync: '同步到 Profile',
+        batchSync: '同步启用',
         batchMove: '移入分组',
         cancel: '取消',
         close: '关闭',
@@ -86,7 +90,7 @@ window.__ModuleLoader__.load({
         save: '保存',
         running: '运行中',
         createProfile: '+ 新建 / 克隆',
-        remark: '备注',
+        remark: '用途标签',
         importPairing: '引入其他搭配…',
         deleteProfile: '删除',
         uninstall: '卸载',
@@ -130,6 +134,10 @@ window.__ModuleLoader__.load({
         filterDiff: 'Diff',
         hintBar: 'Select to compare with AI · Drag to regroup',
         pluginCol: 'Plugin',
+        collapseAll: 'Collapse all',
+        expandAll: 'Expand all',
+        collapseAllGroups: 'Collapse all groups',
+        expandAllGroups: 'Expand all groups',
         loading: 'Loading profiles…',
         retry: 'Retry',
         noProfiles: 'No profile directory found.',
@@ -217,6 +225,7 @@ window.__ModuleLoader__.load({
   --cxp-pri:#6b78f5;
   --cxp-pri-h:#8a95ff;
   --cxp-pri-t:rgba(107,120,245,.16);
+  --cxp-focus-head:#1a1e30;
   --cxp-on-pri:var(--dsw-alias-label-inverse,#ffffff);
   --cxp-ok:#34d399;
   --cxp-ok-t:rgba(52,211,153,.13);
@@ -246,6 +255,7 @@ window.__ModuleLoader__.load({
   --cxp-pri:#5e6ad2;
   --cxp-pri-h:#4e5ac2;
   --cxp-pri-t:rgba(94,106,210,.10);
+  --cxp-focus-head:#e7e9f2;
   --cxp-ok:#1f8a38;
   --cxp-ok-t:rgba(31,138,56,.10);
   --cxp-ok-b:rgba(31,138,56,.28);
@@ -255,6 +265,7 @@ window.__ModuleLoader__.load({
 }
 .cxp *{box-sizing:border-box}
 .cxpShell{width:100%;max-width:1520px;margin:0 auto;padding:20px 28px 84px}
+.cxpShell.cxpMatrixMode{min-height:100%;height:100%;display:flex;flex-direction:column;padding:16px 22px 10px}
 .cxpTopbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .cxpTopL{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .cxpBrand{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;letter-spacing:-0.02em;margin:0}
@@ -281,6 +292,7 @@ window.__ModuleLoader__.load({
 .cxp .cxpBtn:disabled{opacity:.38;cursor:not-allowed}
 
 .cxpPanel{background:var(--cxp-s1);border:1px solid var(--cxp-line);border-radius:12px;max-width:100%;overflow:visible;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.cxpMatrixPanel{flex:1 1 0;min-height:240px;display:flex;flex-direction:column;overflow:hidden}
 .cxp.cxpLight .cxpPanel{box-shadow:none}
 
 .cxpToolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--cxp-line)}
@@ -289,7 +301,12 @@ window.__ModuleLoader__.load({
 .cxpSearch:focus-within{border-color:var(--cxp-line-s);box-shadow:0 0 0 2px rgba(94,105,209,.35)}
 .cxpSearch input{border:none;outline:none;background:transparent;width:155px;font-size:12.5px;color:var(--cxp-ink)}
 .cxpSearch input::placeholder{color:var(--cxp-ink-t)}
-.cxpPills{display:inline-flex;gap:4px}
+.cxp .cxpSearchClear{
+  border:none;background:transparent;width:18px;height:18px;padding:0;border-radius:4px;
+  color:var(--cxp-ink-t);cursor:pointer;display:inline-grid;place-items:center;font-size:13px;line-height:1;flex:none;
+}
+.cxp .cxpSearchClear:hover{background:var(--cxp-s3);color:var(--cxp-ink)}
+.cxpPills{display:inline-flex;gap:4px;flex-wrap:wrap}
 .cxp .cxpPill{
   height:28px;padding:0 10px;border-radius:9999px;corner-shape:round;border:1px solid transparent;
   background:transparent;color:var(--cxp-ink-s);font-size:12px;font-weight:500;cursor:pointer;
@@ -308,24 +325,28 @@ window.__ModuleLoader__.load({
 }
 .cxp .cxpVchk:hover{border-color:var(--cxp-ink-s);background:var(--cxp-s3)}
 .cxp .cxpVchk.checked,.cxp .cxpVchk.indet{background:var(--cxp-pri);border-color:var(--cxp-pri);color:var(--cxp-on-pri)}
-.cxpRow .cxpVchk{opacity:.4}
+.cxpRow .cxpVchk{opacity:.82}
 .cxpRow:hover .cxpVchk,.cxpRow.selected .cxpVchk,.cxpVchk.checked{opacity:1}
 
 /* Matrix */
 .cxpTableWrap{overflow-x:auto;max-width:100%}
+.cxpMatrixPanel .cxpTableWrap{flex:1 1 0;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--cxp-line-s) transparent}
 table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout:fixed}
 .cxpMatrix th,.cxpMatrix td{padding:9px 12px;border-bottom:1px solid var(--cxp-line);text-align:left;vertical-align:middle}
 .cxpMatrix thead th{font-size:11.5px;font-weight:500;color:var(--cxp-ink-s);padding:10px 12px;background:var(--cxp-s1)}
+.cxpMatrixPanel .cxpMatrix thead th{position:sticky;top:0;z-index:3;border-bottom:none;box-shadow:inset 0 -1px 0 var(--cxp-line)}
 .cxpMatrix th.sticky,.cxpMatrix td.sticky{position:sticky;left:0;z-index:1;background:var(--cxp-s1);width:280px}
 .cxpMatrix th:not(.sticky),.cxpMatrix td:not(.sticky){min-width:108px}
 .cxpMatrix thead th.sticky{z-index:2}
+.cxpMatrixPanel .cxpMatrix thead th.sticky{z-index:4}
 .cxpRow:hover td,.cxpRow:hover td.sticky{background:var(--cxp-s2)}
 .cxpRow.selected td,.cxpRow.selected td.sticky{background:rgba(94,106,210,.075)}
 .cxpRow.selected td.sticky{box-shadow:inset 2px 0 0 var(--cxp-pri)}
 .cxpRow.dragging{opacity:.38}
 .cxpRow.hiddenPkg{opacity:.55}
 .cxpMatrix th.cxpColFocus,.cxpMatrix td.cxpColFocus{background:rgba(107,120,245,.055)}
-.cxpMatrix thead th.cxpColFocus{box-shadow:inset 0 2px 0 var(--cxp-pri)}
+.cxpMatrix thead th.cxpColFocus{background:var(--cxp-focus-head);box-shadow:inset 0 2px 0 var(--cxp-pri)}
+.cxpMatrixPanel .cxpMatrix thead th.cxpColFocus{box-shadow:inset 0 2px 0 var(--cxp-pri),inset 0 -1px 0 var(--cxp-line)}
 .cxpMatrix th,.cxpMatrix td{transition:background-color .15s}
 
 .cxpGrpRow td{
@@ -343,6 +364,14 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
 .cxp .cxpGrpBtn{border:none;background:transparent;padding:2px 6px 2px 4px;margin-left:-4px;border-radius:6px;display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;letter-spacing:-0.01em;color:var(--cxp-ink);cursor:pointer;transition:background .12s}
 .cxp .cxpGrpBtn:hover{background:var(--cxp-s3)}
 .cxpGrpArrow{color:var(--cxp-ink-t);font-size:11px;width:10px;display:inline-block;text-align:center}
+.cxp .cxpGrpAct{
+  border:1px solid var(--cxp-line);background:var(--cxp-s2);height:22px;padding:0 8px;border-radius:6px;
+  font-size:11px;font-weight:500;color:var(--cxp-ink-s);cursor:pointer;white-space:nowrap;
+  transition:background-color .12s,border-color .12s,color .12s;
+}
+.cxp .cxpGrpAct:hover{background:var(--cxp-s3);border-color:var(--cxp-line-s);color:var(--cxp-ink)}
+.cxp .cxpCollapseAllBtn{color:var(--cxp-ink-s)}
+.cxp .cxpCollapseAllBtn:hover{color:var(--cxp-ink)}
 .cxpGrpCnt{
   font-size:10.5px;line-height:1.25;color:var(--cxp-ink-s);font-weight:500;font-variant-numeric:tabular-nums;
   padding:1px 6px;border-radius:999px;background:var(--cxp-s3);border:1px solid var(--cxp-line);
@@ -381,7 +410,8 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
 .cxpMiniTag{font-size:10px;font-weight:500;padding:1px 5px;border-radius:4px;background:var(--cxp-s3);color:var(--cxp-ink-s);flex:none}
 
 .cxpPHead{display:flex;flex-direction:column;gap:1px}
-.cxpPHeadTop{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--cxp-ink)}
+.cxpPHeadTop{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--cxp-ink);width:100%}
+.cxpPHeadName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
 .cxpPHeadSub{font-size:11px;color:var(--cxp-ink-t);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cxp .cxpPHeadBtn{
   border:1px solid transparent;background:transparent;padding:4px 8px;margin:-4px -6px;border-radius:7px;
@@ -389,11 +419,12 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
   transition:background-color .12s,border-color .12s;
 }
 .cxp .cxpPHeadBtn:hover{background:var(--cxp-s2);border-color:var(--cxp-line)}
+.cxp .cxpPHeadBtn.colSelect:not(.active){border-style:dashed;border-color:var(--cxp-line-s)}
 .cxp .cxpPHeadBtn.active{background:var(--cxp-pri-t);border-color:var(--cxp-pri)}
 .cxp .cxpPHeadBtn.active .cxpPHeadTop{color:var(--cxp-pri-h)}
 
 .cxp .cxpStBtn{
-  display:inline-flex;align-items:center;justify-content:center;gap:6px;height:26px;min-width:74px;padding:0 9px;border-radius:6px;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;height:26px;min-width:64px;padding:0 9px;border-radius:6px;
   font-size:12px;font-weight:500;cursor:pointer;border:1px solid transparent;background:transparent;
   transition:background-color .12s,border-color .12s,color .12s;white-space:nowrap;
 }
@@ -441,6 +472,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
   display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px 7px 14px;border-radius:10px;
   background:var(--cxp-s3);border:1px solid var(--cxp-line-s);box-shadow:0 16px 40px rgba(0,0,0,.48);z-index:40;
 }
+.cxpShell.cxpMatrixMode .cxpDock{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;margin:0}
 .cxpDockCnt{font-size:12.5px;font-weight:500;color:var(--cxp-ink);padding-right:8px;border-right:1px solid var(--cxp-line-s)}
 
 /* Profile Management View */
@@ -459,10 +491,10 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
 .cxpPmRowInfo{min-width:0;flex:1;overflow:hidden}
 .cxpPmRow:last-child{border-bottom:none}
 .cxpPmRow:hover{background:var(--cxp-s3)}
-.cxpStatGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
-.cxpStatBox{padding:10px 12px;border-radius:9px;background:var(--cxp-s2);border:1px solid var(--cxp-line);display:flex;flex-direction:column;gap:2px}
-.cxpStatNum{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--cxp-ink)}
-.cxpStatLbl{font-size:11.5px;color:var(--cxp-ink-s)}
+.cxpStatGrid{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cxpStatBox{flex:1 1 120px;padding:8px 12px;border-radius:9px;background:var(--cxp-s2);border:1px solid var(--cxp-line);display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.cxpStatNum{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--cxp-ink)}
+.cxpStatLbl{font-size:12px;color:var(--cxp-ink-s)}
 .cxpSubCard{padding:14px;border-radius:10px;background:var(--cxp-s2);border:1px solid var(--cxp-line);display:flex;flex-direction:column;gap:10px}
 .cxpSubHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12.5px;font-weight:600;color:var(--cxp-ink)}
 .cxpChipWall{display:flex;flex-wrap:wrap;gap:6px}
@@ -1193,7 +1225,9 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
       const [unreadError, setUnreadError] = useState(false)
       const [selDiffOnly, setSelDiffOnly] = useState(false)
       const [showAllOnIn3A, setShowAllOnIn3A] = useState(true)
+      const [colSelectMode, setColSelectMode] = useState(false)
       const toastTimer = useRef(null)
+      const searchInputRef = useRef(null)
       const drawerRef = useRef(null)
       drawerRef.current = drawer
       const cancelTaskRef = useRef(false)
@@ -1253,7 +1287,21 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
       useEffect(() => {
         if (typeof document === 'undefined' || !document.addEventListener) return
         const onKey = (e) => {
-          if (e.key === 'Escape') { setDrawer(null); setModal(null); setOpenMenu(null); setTopMenuOpen(false) }
+          if (e.key === 'Escape') {
+            if (openMenu || topMenuOpen) { setOpenMenu(null); setTopMenuOpen(false); return }
+            if (modal) { setModal(null); return }
+            if (drawer) { setDrawer(null); return }
+            if (filter) { setFilter(''); return }
+            if (selectedPkgs.size > 0) { setSelectedPkgs(new Set()); return }
+            if (focusedProfiles.length > 0 || colSelectMode) { setFocusedProfiles([]); setSelDiffOnly(false); setColSelectMode(false) }
+            return
+          }
+          if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            const tag = e.target && e.target.tagName
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || modal || drawer) return
+            e.preventDefault()
+            if (searchInputRef.current && typeof searchInputRef.current.focus === 'function') searchInputRef.current.focus()
+          }
         }
         const onDocClick = () => { setOpenMenu(null); setTopMenuOpen(false) }
         const onWinResize = () => { setOpenMenu(null) }
@@ -1265,7 +1313,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
           document.removeEventListener('click', onDocClick)
           if (typeof window !== 'undefined' && window.removeEventListener) window.removeEventListener('resize', onWinResize)
         }
-      }, [])
+      }, [openMenu, topMenuOpen, modal, drawer, filter, selectedPkgs, focusedProfiles, colSelectMode])
 
       const data = state.data || {}
       const profiles = data.profiles || []
@@ -1303,7 +1351,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
         return true
       }), [allPackages, showOfficial, showHidden, hiddenSet])
 
-      // 构建分组映射：用户显式分组优先，其次用内置 classify 兜底，最后未分组
+      // 构建分组映射：仅按用户自定义分组划分，其余（含新装插件）统一归入「未分组」
       const sections = useMemo(() => {
         const q = filter.trim().toLowerCase()
         const focusSet = new Set(focusedProfiles)
@@ -1333,15 +1381,10 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
         const bucket = new Map()
         for (const g of savedGroups) bucket.set(g.name, [])
 
-        const autoNames = []
         for (const pkg of visible) {
-          let gName = assigned.get(pkg)
-          if (!gName) {
-            const key = classify(pkg, metaMap[pkg] || {})
-            gName = key ? t(key) : ''
-          }
+          const gName = assigned.get(pkg)
           if (gName) {
-            if (!bucket.has(gName)) { bucket.set(gName, []); autoNames.push(gName) }
+            if (!bucket.has(gName)) bucket.set(gName, [])
             bucket.get(gName).push(pkg)
           } else {
             if (!bucket.has('')) bucket.set('', [])
@@ -1357,16 +1400,12 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
             out.push({ id: g.name, name: g.name, items })
           }
         }
-        for (const gName of autoNames) {
-          const items = bucket.get(gName) || []
-          if (items.length > 0) out.push({ id: gName, name: gName, items })
-        }
         const ungrouped = bucket.get('') || []
         if (ungrouped.length > 0 || unfiltered) {
           out.push({ id: '', name: t('ungrouped'), items: ungrouped })
         }
         return out
-      }, [basePackages, tab, filter, scope, focusedProfiles, selDiffOnly, savedGroups, metaMap, favSet, profiles])
+      }, [basePackages, tab, filter, scope, focusedProfiles, selDiffOnly, savedGroups, metaMap, notes, favSet, profiles])
 
       const patchState = useCallback((nextData) => {
         if (nextData) setState({ status: 'ready', data: nextData, error: '' })
@@ -1640,6 +1679,23 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
         }
       }, [favSet, showToast])
 
+      const doBatchFav = useCallback(async (pkgs, favorite) => {
+        const list = (pkgs || []).filter((p) => favSet.has(p) !== favorite)
+        if (!list.length) return
+        try {
+          let lastRes = null
+          for (const pkg of list) {
+            lastRes = await apiPost('favorite', { pkg, favorite })
+          }
+          if (lastRes && Array.isArray(lastRes.favorites)) {
+            setState((s) => s.data ? { ...s, data: { ...s.data, favorites: lastRes.favorites } } : s)
+          }
+          showToast(favorite ? '已批量标为好用（' + list.length + ' 项）' : '已取消好用标记（' + list.length + ' 项）')
+        } catch (e) {
+          showToast(String(e.message || e), 'err')
+        }
+      }, [favSet, showToast])
+
       const doToggleHide = useCallback(async (pkg) => {
         const next = !hiddenSet.has(pkg)
         try {
@@ -1747,7 +1803,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
           for (const g of savedGroups) for (const p of g.packages || []) occupied.add(p)
           if (targetPkgs.every((p) => occupied.has(p))) {
             setModal((m) => (m && m.kind === 'aiGroup'
-              ? { ...m, loading: false, error: '当前可见插件均已在自定义分组中，请切换为「全量重新分组」。' }
+              ? { ...m, loading: false, error: '当前已无未分组插件，可切换为「全量重新分组」。' }
               : m))
             return
           }
@@ -1977,10 +2033,31 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
       }
 
       /* ---- Render Matrix ---- */
+      const focusSet = new Set(focusedProfiles)
+      const toggleFocusCol = (e, name) => {
+        const keyMulti = Boolean(e && (e.ctrlKey || e.metaKey || e.shiftKey))
+        const multi = colSelectMode || keyMulti
+        if (keyMulti && !colSelectMode) setColSelectMode(true)
+        const next = !multi
+          ? (focusedProfiles.length === 1 && focusedProfiles[0] === name ? [] : [name])
+          : (focusedProfiles.includes(name) ? focusedProfiles.filter((x) => x !== name) : [...focusedProfiles, name])
+        setFocusedProfiles(next)
+        if (next.length < 2) setSelDiffOnly(false)
+      }
       const renderMatrix = () => {
         const totalVis = sections.reduce((acc, s) => acc + s.items.length, 0)
         const notedCount = basePackages.filter((p) => typeof notes[p] === 'string' && notes[p].trim() !== '').length
-        const focusSet = new Set(focusedProfiles)
+        const isSearching = Boolean(filter.trim())
+        const hasAnyFilter = isSearching || scope !== 'all' || focusedProfiles.length > 0
+        const allCollapsed = sections.length > 0 && sections.every((s) => Boolean(collapsed[s.id]))
+        const toggleAllGroups = () => {
+          const nextVal = !allCollapsed
+          setCollapsed((prev) => {
+            const next = { ...prev }
+            for (const s of sections) next[s.id] = nextVal
+            return next
+          })
+        }
         const selProfiles = focusedProfiles.length >= 2 ? profiles.filter((p) => focusSet.has(p.name)) : []
         const selDiffCount = selProfiles.length >= 2
           ? basePackages.filter((pkg) => selProfiles.some((pr) => stateOf(pr, pkg) !== 'none') && hasDiffAcross(selProfiles, pkg)).length
@@ -1988,24 +2065,21 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
         const focusPillText = focusedProfiles.length >= 2
           ? '仅看 ' + focusedProfiles.join(' + ') + ' ×'
           : (focusedProfiles.length === 1 ? '仅看 ' + focusedProfiles[0] + ' ×' : '')
-        const toggleFocusCol = (e, name) => {
-          const multi = Boolean(e && (e.ctrlKey || e.metaKey || e.shiftKey))
-          const next = !multi
-            ? (focusedProfiles.length === 1 && focusedProfiles[0] === name ? [] : [name])
-            : (focusedProfiles.includes(name) ? focusedProfiles.filter((x) => x !== name) : [...focusedProfiles, name])
-          setFocusedProfiles(next)
-          if (next.length < 2) setSelDiffOnly(false)
-        }
-        return h('div', { className: 'cxpPanel' },
+        return h('div', { className: 'cxpPanel cxpMatrixPanel' },
           h('div', { className: 'cxpToolbar' },
             h('div', { className: 'cxpToolL' },
               h('div', { className: 'cxpSearch' },
                 h(SearchIcon),
                 h('input', {
+                  ref: searchInputRef,
                   value: filter,
                   placeholder: t('searchPlaceholder'),
                   onChange: (e) => setFilter(e.target.value),
-                })),
+                }),
+                filter ? h('button', {
+                  type: 'button', className: 'cxpSearchClear', title: '清空搜索',
+                  onClick: () => setFilter(''),
+                }, '×') : null),
               h('div', { className: 'cxpPills' },
                 h('button', { type: 'button', className: 'cxpPill' + (scope === 'all' ? ' active' : ''), onClick: () => setScope('all') },
                   t('filterAll'), h('span', { className: 'cxpPillNum' }, basePackages.length)),
@@ -2019,8 +2093,13 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                   type: 'button', className: 'cxpPill active',
                   style: { background: 'var(--cxp-pri-t)', color: 'var(--cxp-pri-h)', borderColor: 'var(--cxp-pri)' },
                   title: '点击取消列筛选',
-                  onClick: () => { setFocusedProfiles([]); setSelDiffOnly(false) },
+                  onClick: () => { setFocusedProfiles([]); setSelDiffOnly(false); setColSelectMode(false) },
                 }, focusPillText) : null,
+                (focusedProfiles.length === 1 && profiles.length >= 2 && !colSelectMode) ? h('button', {
+                  type: 'button', className: 'cxpPill',
+                  style: { borderColor: 'var(--cxp-line)', background: 'var(--cxp-s2)', color: 'var(--cxp-ink-m)' },
+                  onClick: () => setColSelectMode(true),
+                }, '+ 再选一列对比') : null,
                 focusedProfiles.length >= 2 ? h('button', {
                   type: 'button', className: 'cxpPill' + (selDiffOnly ? ' active' : ''),
                   style: selDiffOnly
@@ -2029,16 +2108,24 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                   onClick: () => setSelDiffOnly((v) => !v),
                 }, '只看所选差异', h('span', { className: 'cxpPillNum' }, selDiffCount)) : null)),
             h('div', { className: 'cxpToolR' },
-              h('span', { className: 'cxpHintText' },
-                focusedProfiles.length >= 2
-                  ? '已选多列，可点「只看所选差异」聚焦不同项 · ' + t('hintBar')
-                  : '单击列头筛选行 · Ctrl+点击多选可比对差异 · ' + t('hintBar')))),
+              (!isSearching && sections.length >= 2) ? h('button', {
+                type: 'button',
+                className: 'cxpBtn sm cxpCollapseAllBtn',
+                title: allCollapsed ? t('expandAllGroups') : t('collapseAllGroups'),
+                onClick: toggleAllGroups,
+              }, h('span', { className: 'cxpGrpArrow' }, allCollapsed ? '▸' : '▾'), h('span', null, allCollapsed ? t('expandAll') : t('collapseAll'))) : null,
+              profiles.length >= 2 ? h('button', {
+                type: 'button',
+                className: 'cxpBtn sm' + (colSelectMode ? ' pri' : ''),
+                title: '开启后直接点选多个 Profile 列头对比差异（也可按住 Ctrl 点击）',
+                onClick: () => setColSelectMode((v) => !v),
+              }, colSelectMode ? (focusedProfiles.length >= 2 ? '完成列选' : '点选 ≥2 个列头') : '多选列对比') : null)),
 
           h('div', { className: 'cxpTableWrap', onScroll: () => { if (openMenu) setOpenMenu(null) } },
             h('table', { className: 'cxpMatrix', style: { minWidth: Math.max(540, 280 + profiles.length * 124 + 78) } },
               h('thead', null,
                 h('tr', null,
-                  h('th', { className: 'sticky', style: { width: 280 } }, t('pluginCol')),
+                  h('th', { className: 'sticky', style: { width: 280 }, 'aria-hidden': true }),
                   profiles.map((pr) => {
                     const onCount = basePackages.filter((p) => stateOf(pr, p) === 'on').length
                     const isLive = pr.name === runningProfile
@@ -2046,19 +2133,21 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                     return h('th', { key: pr.name, className: isFocused ? 'cxpColFocus' : '', style: { width: 124 } },
                       h('button', {
                         type: 'button',
-                        className: 'cxpPHeadBtn' + (isFocused ? ' active' : ''),
-                        title: isFocused ? '再次点击取消筛选（Ctrl+点击可多选对比）' : '点击筛选 ' + pr.name + '（Ctrl+点击可多选对比）',
+                        className: 'cxpPHeadBtn' + (isFocused ? ' active' : '') + (colSelectMode ? ' colSelect' : ''),
+                        title: colSelectMode
+                          ? '点击加入或移出对比'
+                          : (isFocused ? '再次点击取消筛选（Ctrl+点击或点右侧「多选列对比」可多选）' : '点击筛选 ' + pr.name + '（Ctrl+点击或点右侧「多选列对比」可多选）'),
                         onClick: (e) => toggleFocusCol(e, pr.name),
                       },
                         h('div', { className: 'cxpPHeadTop' },
                           isLive ? h('span', { className: 'cxpLiveDot', title: t('running') }) : null,
-                          h('span', null, pr.name)),
-                        h('div', { className: 'cxpPHeadSub' }, (profileLabels[pr.name] ? profileLabels[pr.name] + ' · ' : '') + onCount)))
+                          h('span', { className: 'cxpPHeadName' }, pr.name)),
+                        h('div', { className: 'cxpPHeadSub' }, (profileLabels[pr.name] ? profileLabels[pr.name] + ' · ' : '') + onCount + ' 启用')))
                   }),
                   h('th', { style: { width: 78 } }))),
               h('tbody', null,
                 sections.map((sec) => {
-                  const isCol = Boolean(collapsed[sec.id])
+                  const isCol = !isSearching && Boolean(collapsed[sec.id])
                   const selN = sec.items.filter((p) => selectedPkgs.has(p)).length
                   const allSel = sec.items.length > 0 && selN === sec.items.length
                   const someSel = selN > 0 && !allSel
@@ -2066,7 +2155,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                     h('tr', {
                       key: 'grp-' + sec.id,
                       className: 'cxpGrpRow' + (dropGroup === sec.id ? ' dropOver' : ''),
-                      onClick: () => setCollapsed((c) => ({ ...c, [sec.id]: !c[sec.id] })),
+                      onClick: () => { if (!isSearching) setCollapsed((c) => ({ ...c, [sec.id]: !c[sec.id] })) },
                       onDragOver: (e) => { if (!dragPkg) return; e.preventDefault(); setDropGroup(sec.id) },
                       onDrop: (e) => {
                         e.preventDefault()
@@ -2082,8 +2171,12 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                             h('button', {
                               type: 'button', className: 'cxpGrpBtn',
                               'aria-expanded': !isCol,
-                              onClick: (e) => { e.stopPropagation(); setCollapsed((c) => ({ ...c, [sec.id]: !c[sec.id] })) },
-                            }, h('span', { className: 'cxpGrpArrow' }, isCol ? '▸' : '▾'), h('span', null, sec.name), h('span', { className: 'cxpGrpCnt' }, sec.items.length)))))),
+                              onClick: (e) => { e.stopPropagation(); if (!isSearching) setCollapsed((c) => ({ ...c, [sec.id]: !c[sec.id] })) },
+                            }, h('span', { className: 'cxpGrpArrow' }, isCol ? '▸' : '▾'), h('span', null, sec.name), h('span', { className: 'cxpGrpCnt' }, sec.items.length))),
+                          (sec.id === '' && sec.items.length > 0 && !isSearching) ? h('button', {
+                            type: 'button', className: 'cxpGrpAct',
+                            onClick: (e) => { e.stopPropagation(); openAiGroupModal() },
+                          }, 'AI 整理未分组') : null))),
                     ...(isCol ? [] : sec.items.map((pkg) => {
                       const m = metaMap[pkg] || {}
                       const noteText = typeof notes[pkg] === 'string' ? notes[pkg].trim() : ''
@@ -2153,10 +2246,16 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                     })),
                   ]
                 }),
-                totalVis === 0 ? h('tr', null, h('td', { colSpan: profiles.length + 2, style: { textAlign: 'center', padding: 36, color: 'var(--cxp-ink-t)' } }, t('empty'))) : null))),
-          h('div', { className: 'cxpFoot' },
-            h('span', null, t('footHint')),
-            h('span', null, totalVis + ' / ' + basePackages.length + (!showOfficial ? ' · ' + t('hiddenNote') : ''))))
+                totalVis === 0 ? h('tr', null, h('td', { colSpan: profiles.length + 2, style: { textAlign: 'center', padding: 36, color: 'var(--cxp-ink-t)' } },
+                  h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 } },
+                    h('span', null, t('empty')),
+                    hasAnyFilter ? h('button', {
+                      type: 'button', className: 'cxpBtn sm',
+                      onClick: () => { setFilter(''); setScope('all'); setFocusedProfiles([]); setSelDiffOnly(false); setColSelectMode(false) },
+                    }, '清空筛选') : null))) : null)),
+            h('div', { className: 'cxpFoot' },
+              h('span', null, t('footHint')),
+              h('span', null, totalVis + ' / ' + basePackages.length + (!showOfficial ? ' · ' + t('hiddenNote') : '')))))
       }
 
       /* ---- Render Profile Management ---- */
@@ -2186,7 +2285,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                     h('div', { className: 'cxpPmItemT' },
                       h('span', null, p.name),
                       p.name === runningProfile ? h('span', { className: 'cxpLiveDot' }) : null),
-                    h('div', { className: 'cxpPmItemS' }, (profileLabels[p.name] || '未备注') + ' · ' + onN + ' 启用' + (offN ? ' · ' + offN + ' 停用' : '')))
+                    h('div', { className: 'cxpPmItemS' }, [profileLabels[p.name], onN + ' 启用', offN ? offN + ' 停用' : ''].filter(Boolean).join(' · ')))
                 }))),
             h('section', { className: 'cxpPmBody' },
               h('div', { className: 'cxpPmHead' },
@@ -2221,17 +2320,17 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                   }, t('deleteProfile')))),
               h('div', { className: 'cxpStatGrid' },
                 h('div', { className: 'cxpStatBox' },
-                  h('span', { className: 'cxpStatNum', style: { color: 'var(--cxp-ok)' } }, onPkgs.length),
-                  h('span', { className: 'cxpStatLbl' }, '已启用插件')),
+                  h('span', { className: 'cxpStatLbl' }, '已启用'),
+                  h('span', { className: 'cxpStatNum', style: { color: 'var(--cxp-ok)' } }, onPkgs.length)),
                 h('div', { className: 'cxpStatBox' },
-                  h('span', { className: 'cxpStatNum', style: { color: offPkgs.length ? 'var(--cxp-warn)' : 'var(--cxp-ink)' } }, offPkgs.length),
-                  h('span', { className: 'cxpStatLbl' }, '已停用（占盘待清理）')),
+                  h('span', { className: 'cxpStatLbl' }, '已停用'),
+                  h('span', { className: 'cxpStatNum', style: { color: offPkgs.length ? 'var(--cxp-warn)' : 'var(--cxp-ink)' } }, offPkgs.length)),
                 h('div', { className: 'cxpStatBox' },
-                  h('span', { className: 'cxpStatNum' }, uniquePkgs.length),
-                  h('span', { className: 'cxpStatLbl' }, '本 Profile 独有插件'))),
+                  h('span', { className: 'cxpStatLbl' }, '独有'),
+                  h('span', { className: 'cxpStatNum' }, uniquePkgs.length))),
               h('div', { className: 'cxpSubCard' },
                 h('div', { className: 'cxpSubHead' },
-                  h('span', null, '已停用 / 闲置包（仅显示装了未启用的）'),
+                  h('span', null, '已停用插件'),
                   offPkgs.length ? h('button', {
                     type: 'button', className: 'cxpBtn sm danger', disabled: busy,
                     onClick: () => setModal({ kind: 'cleanupUnused', profile: pr.name, pkgs: offPkgs, step: 1 }),
@@ -2259,9 +2358,9 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                               onClick: () => setModal({ kind: 'uninstall', pkg, targets: new Set([pr.name]), options: [pr.name], step: 1 }),
                             }, t('uninstall'))))
                       }))
-                  : h('div', { style: { fontSize: 12, color: 'var(--cxp-ink-t)' } }, '没有已停用闲置包，当前搭配很干净。')),
+                  : h('div', { style: { fontSize: 12, color: 'var(--cxp-ink-t)' } }, '无停用插件')),
               h('div', { className: 'cxpSubCard' },
-                h('div', { className: 'cxpSubHead' }, h('span', null, '本 Profile 独有启用插件（区别于其他环境）')),
+                h('div', { className: 'cxpSubHead' }, h('span', null, '独有插件')),
                 uniquePkgs.length
                   ? h('div', { className: 'cxpChipWall' },
                       uniquePkgs.map((pkg) => h('button', {
@@ -2269,15 +2368,14 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                         title: (typeof notes[pkg] === 'string' && notes[pkg].trim()) ? notes[pkg].trim() : undefined,
                         onClick: () => openDetailDrawer(pkg),
                       }, h('span', { className: 'cxpLiveDot' }), h('span', null, pkg))))
-                  : h('div', { style: { fontSize: 12, color: 'var(--cxp-ink-t)' } }, '暂无独有插件，全部启用插件也在其他 Profile 中启用。')),
+                  : h('div', { style: { fontSize: 12, color: 'var(--cxp-ink-t)' } }, '暂无独有插件')),
               h('div', { className: 'cxpSubCard' },
                 h('div', {
                   className: 'cxpSubHead',
                   style: { cursor: 'pointer', userSelect: 'none' },
                   onClick: () => setShowAllOnIn3A((v) => !v),
                 },
-                  h('span', null, (showAllOnIn3A ? '▾ ' : '▸ ') + '全部已启用插件（' + onPkgs.length + ' · 紧凑标签墙）'),
-                  h('span', { style: { fontSize: 11, fontWeight: 400, color: 'var(--cxp-ink-t)' } }, '点击插件名看详情')),
+                  h('span', null, (showAllOnIn3A ? '▾ ' : '▸ ') + '全部已启用（' + onPkgs.length + '）')),
                 showAllOnIn3A
                   ? (onPkgs.length
                     ? h('div', { className: 'cxpChipWall' },
@@ -2286,7 +2384,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                           title: (typeof notes[pkg] === 'string' && notes[pkg].trim()) ? notes[pkg].trim() : undefined,
                           onClick: () => openDetailDrawer(pkg),
                         }, h('span', { className: 'cxpLiveDot' }), h('span', null, pkg))))
-                    : h('div', { style: { fontSize: 12, color: 'var(--cxp-ink-t)' } }, '当前 Profile 暂未启用任何插件。'))
+                    : h('div', { style: { fontSize: 12, color: 'var(--cxp-ink-t)' } }, '暂未启用任何插件'))
                   : null))))
       }
 
@@ -2410,7 +2508,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                   images.length ? h('div', { className: 'cxpGallery' },
                     images.map((im, idx) => h('img', { key: idx, className: 'cxpGalleryImg', src: im.url, alt: im.alt || '' }))) : null) : null,
                 d.capabilities && d.capabilities.length ? h('div', { className: 'cxpDCard' },
-                  h('h4', null, '它会做什么（' + d.capabilities.length + ' 项能力声明）'),
+                  h('h4', null, '声明能力（' + d.capabilities.length + '）'),
                   h('div', null,
                     d.capabilities.map((c) => h('div', { key: c, className: 'cxpCapRow' },
                       h('span', { style: { color: 'var(--cxp-ink-m)' } }, CAP_LABELS[c] || c),
@@ -2518,9 +2616,17 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
           })
           return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
             h('div', { className: 'cxpModal' },
-              h('h3', null, '同步到 Profile（' + modal.pkgs.length + ' 项）'),
+              h('h3', null, '同步启用（' + modal.pkgs.length + ' 项）'),
               h('p', null, '选择要装入并启用的目标 Profile：'),
               h('div', { className: 'cxpModalBox' },
+                profiles.length > 1 ? h('div', { style: { display: 'flex', justifyContent: 'flex-end' } },
+                  h('button', {
+                    type: 'button', className: 'cxpBtn ghost sm',
+                    onClick: () => setModal((m) => {
+                      const allOn = m.targets.size === profiles.length
+                      return { ...m, targets: allOn ? new Set() : new Set(profiles.map((p) => p.name)) }
+                    }),
+                  }, modal.targets.size === profiles.length ? '清空选择' : '全选')) : null,
                 h('div', { className: 'cxpOptGrid' },
                   profiles.map((pr) => {
                     const on = modal.targets.has(pr.name)
@@ -2535,7 +2641,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                 h('button', {
                   type: 'button', className: 'cxpBtn pri', disabled: busy || modal.targets.size === 0,
                   onClick: () => executeSync(modal.pkgs, [...modal.targets]),
-                }, '一键同步'))))
+                }, '确认同步'))))
         }
 
         if (modal.kind === 'move') {
@@ -2588,7 +2694,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
           return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
             h('div', { className: 'cxpModal' },
               h('h3', null, isManageOnly ? '管理插件分组' : '移入分组（' + modal.pkgs.length + ' 项）'),
-              isManageOnly ? h('p', null, '新建、重命名或删除自定义分组；删除分组不会卸载插件。') : null,
+              isManageOnly ? h('p', null, '删除分组仅取消归类，不会卸载插件。') : null,
               h('div', { className: 'cxpModalBox' },
                 h('div', { className: 'cxpMoveList' },
                   savedGroups.map((g) => {
@@ -2610,7 +2716,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                     }
                     if (modal.confirmDelete === g.name) {
                       return h('div', { key: 'mv-' + g.name, className: 'cxpMoveRow', style: { borderColor: 'rgba(242,109,116,.45)', background: 'var(--cxp-err-t)' } },
-                        h('span', { style: { flex: 1, fontSize: 12, color: 'var(--cxp-ink)', paddingLeft: 6 } }, '删除「' + g.name + '」？' + cnt + ' 项将释放回自动/未分组'),
+                        h('span', { style: { flex: 1, fontSize: 12, color: 'var(--cxp-ink)', paddingLeft: 6 } }, '删除「' + g.name + '」？' + cnt + ' 项将移回未分组'),
                         h('button', { type: 'button', className: 'cxpBtn sm danger', onClick: () => deleteInlineGroup(g.name) }, t('confirm')),
                         h('button', { type: 'button', className: 'cxpBtn sm ghost', onClick: () => setModal((m) => ({ ...m, confirmDelete: '' })) }, t('cancel')))
                     }
@@ -2700,8 +2806,8 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
             h('div', { className: 'cxpModal', style: { width: 'min(580px, 94vw)' } },
               h('h3', null, 'AI 智能分组'),
               h('p', null, modal.mode === 'all'
-                ? '全量重新分组将替换现有全部自定义分组，不保留旧分组残留；不会安装或卸载任何插件。'
-                : '仅整理尚未加入自定义分组的插件，保留已有手工分组；不会安装或卸载任何插件。'),
+                ? '将替换现有全部分组；不会增删插件。'
+                : '仅整理当前「未分组」插件，保留已有分组；不会增删插件。'),
               h('div', { className: 'cxpModalBox', style: { display: 'flex', flexDirection: 'column', gap: 10 } },
                 h('div', { className: 'cxpOptGrid' },
                   h('button', {
@@ -2711,7 +2817,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                     onClick: () => setModal((m) => ({ ...m, mode: 'ungrouped', error: '' })),
                   },
                     h('span', { className: 'cxpVchk' + (modal.mode === 'ungrouped' ? ' checked' : '') }, modal.mode === 'ungrouped' ? h(CheckIcon) : null),
-                    '仅整理未自定义分组 (' + ungroupedCount + ')'),
+                    '仅整理未分组 (' + ungroupedCount + ')'),
                   h('button', {
                     type: 'button',
                     className: 'cxpOptPill' + (modal.mode === 'all' ? ' active' : ''),
@@ -2743,8 +2849,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                 modal.error ? h('div', { className: 'cxpWarnBox', style: { marginBottom: 0 } }, modal.error) : null,
                 preview ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
                   h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, color: 'var(--cxp-ink-s)' } },
-                    h('span', null, '预览结果 · 已为 ' + modal.analyzedCount + ' 个插件规划 ' + preview.length + ' 组' + (modal.model ? '（' + modal.model + '）' : '')),
-                    h('span', { style: { fontSize: 11, color: 'var(--cxp-ink-t)' } }, '可直接修改组名或移除分组')),
+                    h('span', null, '预览：' + preview.length + ' 组（共 ' + modal.analyzedCount + ' 项' + (modal.model ? ' · ' + modal.model : '') + '）')),
                   h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 280, overflowY: 'auto', paddingRight: 2 } },
                     preview.length === 0
                       ? h('div', { style: { fontSize: 12, color: 'var(--cxp-ink-t)', padding: '8px 4px' } }, '已清空预览分组，点击应用将不新增任何组。')
@@ -2769,7 +2874,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                               h('button', {
                                 type: 'button',
                                 className: 'cxpMoveIcon danger',
-                                title: '移除此分组（组内插件保留在自动/未分组）',
+                                title: '移除此分组（组内插件留在未分组）',
                                 'aria-label': '移除预览分组 ' + g.name,
                                 onClick: () => setModal((m) => (m && m.kind === 'aiGroup' && Array.isArray(m.preview)
                                   ? { ...m, preview: m.preview.filter((_, i) => i !== idx) }
@@ -2831,7 +2936,11 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
 
         if (modal.kind === 'installNew') {
           const pkgList = String(modal.pkg || '').trim().split(/[\s,，]+/).filter(Boolean)
-          const pkgsValid = pkgList.length > 0 && pkgList.every((p) => PKG_RE.test(p))
+          const badPkgs = pkgList.filter((p) => !PKG_RE.test(p))
+          const isNewGrp = modal.group === '__new__'
+          const newGrpName = String(modal.newGroup || '').trim()
+          const grpValid = !isNewGrp || (newGrpName.length > 0 && newGrpName.length <= 40)
+          const pkgsValid = pkgList.length > 0 && badPkgs.length === 0
           const uniquePkgs = [...new Set(pkgList)]
           const toggleT = (name) => setModal((m) => {
             const next = new Set(m.targets)
@@ -2840,18 +2949,36 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
           })
           return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
             h('div', { className: 'cxpModal' },
-              h('h3', null, '安装插件到多个 Profile'),
+              h('h3', null, '安装新插件'),
               h('div', { className: 'cxpModalBox' },
                 h('input', {
                   className: 'cxpInp', value: modal.pkg, placeholder: 'npm 包名，批量用逗号或空格分隔（例如 dsh-free-search, dsh-mineru）',
                   onChange: (e) => setModal((m) => ({ ...m, pkg: e.target.value })),
                 }),
-                savedGroups.length ? h('select', {
+                badPkgs.length ? h('div', { style: { fontSize: 11.5, color: 'var(--cxp-err)' } }, '包名格式无效：' + badPkgs.join('、')) : null,
+                (uniquePkgs.length > 1 && badPkgs.length === 0) ? h('div', { className: 'cxpChipWall' },
+                  uniquePkgs.map((p) => h('span', { key: p, className: 'cxpMiniTag', style: { fontFamily: 'var(--cxp-mono)' } }, p))) : null,
+                h('select', {
                   className: 'cxpInp', value: modal.group,
                   onChange: (e) => setModal((m) => ({ ...m, group: e.target.value })),
                 },
-                  h('option', { value: '' }, '自动或未分组'),
-                  savedGroups.map((g) => h('option', { key: g.name, value: g.name }, g.name))) : null,
+                  h('option', { value: '' }, '未分组（默认）'),
+                  savedGroups.map((g) => h('option', { key: g.name, value: g.name }, g.name)),
+                  h('option', { value: '__new__' }, '+ 新建分组…')),
+                isNewGrp ? h('input', {
+                  className: 'cxpInp', value: modal.newGroup || '', maxLength: 40,
+                  placeholder: '输入新分组名（最多 40 字）',
+                  onChange: (e) => setModal((m) => ({ ...m, newGroup: e.target.value })),
+                }) : null,
+                profiles.length > 1 ? h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                  h('span', { style: { fontSize: 12, color: 'var(--cxp-ink-s)' } }, '安装到目标 Profile（' + modal.targets.size + '/' + profiles.length + '）'),
+                  h('button', {
+                    type: 'button', className: 'cxpBtn ghost sm',
+                    onClick: () => setModal((m) => {
+                      const allOn = m.targets.size === profiles.length
+                      return { ...m, targets: allOn ? new Set() : new Set(profiles.map((p) => p.name)) }
+                    }),
+                  }, modal.targets.size === profiles.length ? '清空' : '全选')) : null,
                 h('div', { className: 'cxpOptGrid' },
                   profiles.map((pr) => {
                     const on = modal.targets.has(pr.name)
@@ -2864,9 +2991,9 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
               h('div', { className: 'cxpModalActs' },
                 h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal(null) }, t('cancel')),
                 h('button', {
-                  type: 'button', className: 'cxpBtn pri', disabled: !pkgsValid || modal.targets.size === 0,
+                  type: 'button', className: 'cxpBtn pri', disabled: !pkgsValid || !grpValid || modal.targets.size === 0,
                   onClick: async () => {
-                    const grp = modal.group
+                    const grp = isNewGrp ? newGrpName : modal.group
                     const targets = [...modal.targets]
                     setModal(null)
                     // 不 await 每个 doFillOne：第一个立即开跑，其余在 runningTaskRef 上排队
@@ -2892,7 +3019,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                 h('div', { className: 'cxpWarnBox' },
                   h('div', { style: { fontWeight: 600, marginBottom: 4 } }, '将从以下 ' + selected.length + ' 个 Profile 彻底移除：'),
                   h('div', { style: { fontFamily: 'var(--cxp-mono)', color: 'var(--cxp-err)', marginBottom: 6 } }, selected.join('、')),
-                  h('div', { style: { color: 'var(--cxp-ink-m)' } }, '将从 dsh.profile.bundles 摘除，并清理依赖与本地包目录，操作不可撤销。'),
+                  h('div', { style: { color: 'var(--cxp-ink-m)' } }, '将从所选 Profile 移除配置并清理本地包目录，操作不可撤销。'),
                   includesLive ? h('div', { style: { color: 'var(--cxp-warn)', marginTop: 4 } }, '包含当前运行中 Profile（' + runningProfile + '），卸载后需重启 DSH 生效。') : null),
                 h('div', { className: 'cxpModalActs' },
                   h('button', { type: 'button', className: 'cxpBtn', onClick: () => setModal((m) => ({ ...m, step: 1 })) }, '上一步'),
@@ -2944,7 +3071,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                   onChange: (e) => setModal((m) => ({ ...m, name: e.target.value })),
                 }),
                 h('input', {
-                  className: 'cxpInp', value: modal.label, placeholder: '用途备注（如 论文翻译专用）',
+                  className: 'cxpInp', value: modal.label, placeholder: '用途标签（如 论文翻译专用）',
                   onChange: (e) => setModal((m) => ({ ...m, label: e.target.value })),
                 }),
                 h('select', {
@@ -3061,10 +3188,10 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
         if (modal.kind === 'renameProfile') {
           return h('div', { className: 'cxpModalMask', onClick: (e) => { if (e.target === e.currentTarget) setModal(null) } },
             h('div', { className: 'cxpModal' },
-              h('h3', null, '编辑 ' + modal.name + ' 用途备注'),
+              h('h3', null, '设置 ' + modal.name + ' 用途标签'),
               h('div', { className: 'cxpModalBox' },
                 h('input', {
-                  className: 'cxpInp', value: modal.label, placeholder: '留空即清除备注',
+                  className: 'cxpInp', value: modal.label, placeholder: '例如：日常编码 / 文档写作（留空清除）',
                   onChange: (e) => setModal((m) => ({ ...m, label: e.target.value })),
                 })),
               h('div', { className: 'cxpModalActs' },
@@ -3077,7 +3204,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
                     try {
                       const res = await apiPost('profile', { action: 'rename', name: pName, label })
                       if (res.state) patchState(res.state)
-                      showToast('已更新备注')
+                      showToast('已更新用途标签')
                     } catch (e) { showToast(String(e.message || e), 'err') }
                   },
                 }, t('save')))))
@@ -3223,7 +3350,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
           topMenuOpen ? h('div', { className: 'cxpMenu', style: { top: 36 } },
             h('button', {
               type: 'button', className: 'cxpMenuItem',
-              onClick: () => { setTopMenuOpen(false); setModal({ kind: 'installNew', pkg: '', group: '', targets: new Set(profiles.map((p) => p.name)) }) },
+              onClick: () => { setTopMenuOpen(false); setModal({ kind: 'installNew', pkg: '', group: '', newGroup: '', targets: new Set(profiles.map((p) => p.name)) }) },
             }, t('installNew')),
             h('div', { className: 'cxpMenuSep' }),
             h('button', { type: 'button', className: 'cxpMenuItem', onClick: openAiGroupModal }, t('aiGroup')),
@@ -3248,6 +3375,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
             }, theme === 'dark' ? '切换为浅色主题' : '切换为深色主题')) : null))
 
       let content
+      let isMatrixView = false
       if (state.status === 'loading' && state.data === null) {
         content = h('div', { className: 'cxpPanel' }, h('div', { className: 'cxpEmpty' }, t('loading')))
       } else if (state.status === 'error') {
@@ -3258,16 +3386,19 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
       } else if (profiles.length === 0) {
         content = h('div', { className: 'cxpPanel' }, h('div', { className: 'cxpEmpty' }, t('noProfiles')))
       } else {
+        isMatrixView = tab === 'matrix'
         content = tab === 'matrix' ? renderMatrix() : renderProfiles()
       }
 
       const selList = [...selectedPkgs].filter((p) => basePackages.includes(p))
+      const allSelFav = selList.length > 0 && selList.every((p) => favSet.has(p))
       const dock = tab === 'matrix' && selList.length > 0 ? h('div', { className: 'cxpDock' },
         h('span', { className: 'cxpDockCnt' }, t('selectedCount', selList.length)),
         h('button', { type: 'button', className: 'cxpBtn pri sm', onClick: () => runAiCompare(selList, 'balance') }, t('aiCompareN', selList.length)),
         h('button', { type: 'button', className: 'cxpBtn sm', onClick: () => openSyncModal(selList) }, t('batchSync')),
         h('button', { type: 'button', className: 'cxpBtn sm', onClick: () => setModal({ kind: 'move', pkgs: selList, target: savedGroups[0] ? savedGroups[0].name : '' }) }, t('batchMove')),
-        h('button', { type: 'button', className: 'cxpBtn ghost sm', onClick: () => setSelectedPkgs(new Set()) }, t('cancel'))) : null
+        h('button', { type: 'button', className: 'cxpBtn sm', onClick: () => doBatchFav(selList, !allSelFav) }, allSelFav ? '取消好用' : '★ 标好用'),
+        h('button', { type: 'button', className: 'cxpBtn ghost sm', onClick: () => setSelectedPkgs(new Set()) }, '清空')) : null
 
       const renderRowMenu = () => {
         if (!openMenu) return null
@@ -3291,7 +3422,7 @@ table.cxpMatrix{width:100%;border-collapse:collapse;min-width:540px;table-layout
       }
 
       return h('div', { className: 'cxp' + (theme === 'light' ? ' cxpLight' : ''), onScroll: () => { if (openMenu) setOpenMenu(null) } },
-        h('div', { className: 'cxpShell' }, topbar, content, dock),
+        h('div', { className: 'cxpShell' + (isMatrixView ? ' cxpMatrixMode' : '') }, topbar, content, dock),
         renderRowMenu(),
         renderDrawer(),
         renderModal(),

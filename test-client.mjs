@@ -161,6 +161,9 @@ assert.ok(rendered.includes('cxpNoteAct'), '矩阵行内包含快速编辑备注
 assert.ok(rendered.includes('有备注') || rendered.includes('Noted'), '存在备注时渲染有备注筛选胶囊')
 assert.ok(rendered.includes('cxpVchk'), '自定义矢量选框已渲染')
 assert.ok(rendered.includes('cxpPHeadBtn'), 'Profile 列头可点击筛选')
+assert.ok(rendered.includes('cxpMatrixMode') && rendered.includes('cxpMatrixPanel'), '矩阵视图启用舒展内嵌原生 sticky 滚动容器')
+assert.ok(!rendered.includes('cxpFloatWrap'), '不再使用 JS 克隆浮动表头')
+assert.ok(rendered.includes('已启用 · 点击停用'), '状态格 tooltip 保持简洁，不拼接 Profile 名')
 assert.ok(!rendered.includes('同时启用多个'), '已移除橙色点及后方小字提示')
 assert.ok(!rendered.includes('cxpDotWarn'), '已移除橙色告警圆点')
 assert.ok(rendered.includes('cxpGrpArrow'), '已更新分组头样式')
@@ -215,11 +218,12 @@ const mProf = capturedFactory((name) => (name === 'react' ? makeReact({
 }) : {}))
 const profTree = JSON.stringify(mProf.App())
 assert.ok(!profTree.includes('undefined'), 'Profile 管理页不含 undefined')
+assert.ok(!profTree.includes('cxpMatrixMode'), 'Profile 管理页不启用矩阵视窗模式')
 assert.ok(profTree.includes('cxpStatGrid'), 'Profile 管理页渲染统计卡片')
 assert.ok(profTree.includes('一键清理 (1)'), 'Profile 管理页渲染 Study 的闲置清理入口')
 assert.ok(profTree.includes('导出 JSON'), 'Profile 管理页包含快照导出入口')
-assert.ok(profTree.includes('本 Profile 独有启用插件'), 'Profile 管理页渲染独有插件区块')
-assert.ok(profTree.includes('全部已启用插件'), 'Profile 管理页渲染全部已启用插件紧凑标签墙')
+assert.ok(profTree.includes('独有插件'), 'Profile 管理页渲染独有插件区块')
+assert.ok(profTree.includes('全部已启用（0）'), 'Profile 管理页渲染全部已启用插件区块')
 
 // ---- 分组管理/移入分组弹窗冒烟：内联新建、重命名与删除 ----
 const mMove = capturedFactory((name) => (name === 'react' ? makeReact({
@@ -518,3 +522,113 @@ assert.ok(saveNoteBtn, '编辑插件备注弹窗存在保存按钮')
 await saveNoteBtn.onClick()
 assert.deepEqual(noteReqs, [{ pkg: 'dshmarket', text: '主力常用工具' }], '点击保存调用 note 接口写入全局插件备注')
 console.log('✓ 插件备注: 矩阵标签展示、备注搜索、有备注筛选、菜单入口与弹窗保存全验')
+console.log('✓ 原生 sticky 吸顶表头: 拆底框 + 舒展边距渲染全验')
+
+// ---- 一键折叠/展开全部分组 + 搜索临时展开 ----
+const mCollapseMulti = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: colData, error: '' },
+  },
+}) : {}))
+const collapseMultiTree = JSON.stringify(mCollapseMulti.App())
+assert.ok(collapseMultiTree.includes('cxpCollapseAllBtn') && (collapseMultiTree.includes('全部折叠') || collapseMultiTree.includes('Collapse all')), '多分组时在插件列头显示全部折叠按钮')
+
+const mCollapsedAll = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: colData, error: '' },
+    11: { '常用工具': true, '': true },
+  },
+}) : {}))
+const collapsedAllTree = JSON.stringify(mCollapsedAll.App())
+assert.ok(collapsedAllTree.includes('全部展开') || collapsedAllTree.includes('Expand all'), '全部分组折叠后按钮切换为全部展开')
+assert.ok(!collapsedAllTree.includes('same-pkg') && !collapsedAllTree.includes('dshmarket'), '全部分组折叠后隐藏组内插件行')
+
+const mCollapsedSearch = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: colData, error: '' },
+    4: 'same-pkg',
+    11: { '常用工具': true, '': true },
+  },
+}) : {}))
+const collapsedSearchTree = JSON.stringify(mCollapsedSearch.App())
+assert.ok(collapsedSearchTree.includes('same-pkg'), '搜索非空时临时展开命中分组以便查看结果')
+assert.ok(!collapsedSearchTree.includes('cxpCollapseAllBtn'), '搜索过滤时隐藏全部折叠按钮')
+
+hookIdx = 0
+hookStore.length = 0
+hookStore[0] = { v: { status: 'ready', data: colData, error: '' } }
+const collapseLiveTree = mLive.App()
+const findBtnByClass = (node, cls) => {
+  if (!Array.isArray(node)) return null
+  const [type, props, ...children] = node
+  if (type === 'button' && props && typeof props.className === 'string' && props.className.split(' ').includes(cls)) return props
+  for (const c of children) { const f = findBtnByClass(c, cls); if (f) return f }
+  return null
+}
+const collapseBtn = findBtnByClass(collapseLiveTree, 'cxpCollapseAllBtn')
+assert.ok(collapseBtn, '可定位插件列头一键折叠按钮')
+collapseBtn.onClick()
+assert.deepEqual(hookStore[10].v, { '常用工具': true, '': true }, '点击全部折叠把当前全部可见分组设为折叠态')
+console.log('✓ 一键折叠分组: 列头双向切换、折叠隐藏与搜索临时展开全验')
+
+// ---- 新插件统一进未分组 + 多选列对比显式入口 + 安装弹窗分组选择 ----
+const ungroupedAutoData = {
+  ...readyData,
+  profiles: [
+    { ...readyData.profiles[0], bundles: [...readyData.profiles[0].bundles, 'dsh-free-search'], deps: { ...readyData.profiles[0].deps, 'dsh-free-search': '1.0.0' }, installed: { ...readyData.profiles[0].installed, 'dsh-free-search': true } },
+    readyData.profiles[1],
+  ],
+}
+const mUnified = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: ungroupedAutoData, error: '' },
+  },
+}) : {}))
+const unifiedTree = JSON.stringify(mUnified.App())
+assert.ok(unifiedTree.includes('dsh-free-search'), '未定义组内的新插件正常渲染')
+assert.ok(!unifiedTree.includes('搜索与联网'), '未分配到自定义分组的插件统一归入未分组，不再生成隐式自动分组')
+assert.ok(unifiedTree.includes('AI 整理未分组'), '未分组栏提供快捷 AI 整理入口')
+assert.ok(unifiedTree.includes('多选列对比'), '矩阵工具栏提供显式多选列对比开关')
+assert.ok(!unifiedTree.includes('全选 / 取消当前可见插件'), '表头不渲染多余的全选插件复选框')
+
+const mColGuide = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: colData, error: '' },
+    6: ['work'],
+  },
+}) : {}))
+const colGuideTree = JSON.stringify(mColGuide.App())
+assert.ok(colGuideTree.includes('+ 再选一列对比'), '单选一列时显示引导芯片提示可再选一列对比差异')
+
+hookIdx = 0
+hookStore.length = 0
+hookStore[0] = { v: { status: 'ready', data: colData, error: '' } }
+hookStore[5] = { v: ['work'] }
+hookStore[25] = { v: true }
+const colModeTree = mLive.App()
+const studyHeadBtn = (function findStudy(node) {
+  if (!Array.isArray(node)) return null
+  if (typeof node[0] !== 'string') {
+    for (const item of node) { const f = findStudy(item); if (f) return f }
+    return null
+  }
+  const [type, props, ...children] = node
+  if (type === 'button' && props && typeof props.className === 'string' && props.className.includes('cxpPHeadBtn') && JSON.stringify(children).includes('Study')) return props
+  for (const c of children) { const f = findStudy(c); if (f) return f }
+  return null
+})(colModeTree)
+assert.ok(studyHeadBtn, '可定位 Study 列头按钮')
+studyHeadBtn.onClick({})
+assert.deepEqual(hookStore[5].v, ['work', 'Study'], '开启多选列对比后无需按 Ctrl 即可累加多选 Profile 列')
+
+const mInstallNoGroups = capturedFactory((name) => (name === 'react' ? makeReact({
+  __overrides: {
+    1: { status: 'ready', data: { ...readyData, groups: [] }, error: '' },
+    17: { kind: 'installNew', pkg: 'bad pkg!', group: '__new__', newGroup: '新组', targets: new Set(['work']) },
+  },
+}) : {}))
+const installTree = JSON.stringify(mInstallNoGroups.App())
+assert.ok(installTree.includes('未分组（默认）'), '即使暂无自定义分组，安装弹窗仍展示统一分组选择器')
+assert.ok(installTree.includes('+ 新建分组…'), '安装弹窗支持直接新建分组')
+assert.ok(installTree.includes('包名格式无效'), '安装弹窗实时提示非法包名')
+console.log('✓ 统一未分组、多选引导与安装分组选择器全验')

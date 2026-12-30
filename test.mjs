@@ -153,7 +153,18 @@ assert.equal(byName.beta.installed['@deepseek-ai/dsh-base'], true)
 assert.deepEqual(st.body.favorites, [])
 assert.deepEqual(st.body.profileLabels, {})
 assert.deepEqual(st.body.baseline, { '@deepseek-ai/dsh-base': { version: '0.2.2-rc.5' } })
-console.log('✓ state: runningProfile/favorites/profileLabels/baseline 齐备')
+// 验证 runningProfileName 优先采用宿主 profileContext（避免 DSH NEXT 未设 DSH_PROFILE 时误判成 desktop）
+assert.equal(mod.runningProfileName({ get: (k) => (k === 'profileContext' ? { name: 'beta', dir: join(home, 'profiles', 'beta') } : undefined) }), 'beta')
+assert.equal(mod.runningProfileName({ get: (k) => (k === 'profileContext' ? { name: '', dir: join(home, 'profiles', 'gamma') } : undefined) }), 'gamma')
+const prevEnvProfile = process.env.DSH_PROFILE
+const prevEnvDir = process.env.DSH_PROFILE_DIR
+delete process.env.DSH_PROFILE
+process.env.DSH_PROFILE_DIR = join(home, 'profiles', 'beta')
+assert.equal(mod.runningProfileName(null), 'beta')
+if (prevEnvDir === undefined) delete process.env.DSH_PROFILE_DIR
+else process.env.DSH_PROFILE_DIR = prevEnvDir
+process.env.DSH_PROFILE = prevEnvProfile
+console.log('✓ state: runningProfile（含 profileContext 优先）/favorites/profileLabels/baseline 齐备')
 
 // ---- mount off / on ----
 const off = await call('mount', { method: 'POST', body: { profile: 'alpha', pkg: 'dsh-ops', mounted: false } })
